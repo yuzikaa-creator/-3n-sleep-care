@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 
 
 const FONT = "'Sarabun', 'Inter', sans-serif";
@@ -6,42 +6,22 @@ const FONT = "'Sarabun', 'Inter', sans-serif";
 // ── PDF helper — ใช้ <a> แทน window.open เพื่อหลีกเลี่ยง popup blocker ──────────
 function openPdfUrl(url, name="document.pdf") {
   if(!url) return;
-  try {
-    // base64 dataURL → Blob → objectURL (Chrome blocks data: URLs in new tab)
-    if(url.startsWith("data:")) {
-      const [header, b64] = url.split(",");
-      const mime = header.match(/:(.*?);/)?.[1] || "application/pdf";
-      const bytes = atob(b64);
-      const arr = new Uint8Array(bytes.length);
-      for(let i=0; i<bytes.length; i++) arr[i] = bytes.charCodeAt(i);
-      const blob = new Blob([arr], { type: mime });
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = blobUrl; a.target = "_blank"; a.rel = "noopener noreferrer";
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-    } else {
-      const a = document.createElement("a");
-      a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    }
-  } catch(e) {
-    console.error("openPdfUrl error:", e);
-  }
+  const a = document.createElement("a");
+  a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
 
 // ── Master Data ───────────────────────────────────────────────────────────────
 const INIT_HOSPITALS = [
   // รพ. ที่ทำ Sleep Test + CPAP
-  { id:"h1", name:"รพ. บางปะกอก 8",              short:"BPK 8",       city:"กรุงเทพฯ",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h2", name:"รพ. บางปะกอก 3",              short:"BPK 3",       city:"กรุงเทพฯ",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h3", name:"รพ. บางปะกอก สมุทรปราการ",    short:"BPK สมปก.",   city:"สมุทรปราการ", type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h4", name:"รพ. ราษฎร์บูรณะ",             short:"ราษฎร์บูรณะ", city:"กรุงเทพฯ",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h5", name:"รพ. สมิติเวช ศรีนครินทร์",    short:"สมิติเวช",    city:"กรุงเทพฯ",    type:"private_noins", cap:2, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h6", name:"รพ. โอเวอร์บรูค เชียงราย",    short:"โอเวอร์บรุ๊ค", city:"เชียงราย",   type:"private_noins", cap:1, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h7", name:"รพ. ราชพิพัฒน์",              short:"ราชพิพัฒน์",  city:"กรุงเทพฯ",    type:"government",    cap:2, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h8", name:"รพ. กรุงเทพ เชียงราย",         short:"กรุงเทพ ชร.", city:"เชียงราย",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false, pin:"" },
-  { id:"h9", name:"รพ. ดีบุก ภูเก็ต",             short:"ดีบุก",       city:"ภูเก็ต",      type:"private_noins", cap:1, psgPrice:5800, cpapOnly:false, pin:"" },
+  { id:"h1", name:"รพ. บางปะกอก 8",              short:"BPK 8",       city:"กรุงเทพฯ",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false },
+  { id:"h2", name:"รพ. บางปะกอก 3",              short:"BPK 3",       city:"กรุงเทพฯ",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false },
+  { id:"h3", name:"รพ. บางปะกอก สมุทรปราการ",    short:"BPK สมปก.",   city:"สมุทรปราการ", type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false },
+  { id:"h4", name:"รพ. ราษฎร์บูรณะ",             short:"ราษฎร์บูรณะ", city:"กรุงเทพฯ",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false },
+  { id:"h5", name:"รพ. สมิติเวช ศรีนครินทร์",    short:"สมิติเวช",    city:"กรุงเทพฯ",    type:"private_noins", cap:2, psgPrice:5800, cpapOnly:false },
+  { id:"h6", name:"รพ. โอเวอร์บรูค เชียงราย",    short:"โอเวอร์บรุ๊ค", city:"เชียงราย",   type:"private_noins", cap:1, psgPrice:5800, cpapOnly:false },
+  { id:"h7", name:"รพ. ราชพิพัฒน์",              short:"ราชพิพัฒน์",  city:"กรุงเทพฯ",    type:"government",    cap:2, psgPrice:5800, cpapOnly:false },
+  { id:"h8", name:"รพ. กรุงเทพ เชียงราย",         short:"กรุงเทพ ชร.", city:"เชียงราย",    type:"private_ins",   cap:2, psgPrice:5800, cpapOnly:false },
   // รพ. ที่ขาย CPAP อย่างเดียว (ไม่ทำ Sleep Test)
   { id:"hc1", name:"รพ. จุฬาลงกรณ์",              short:"จุฬาฯ",       city:"กรุงเทพฯ",    type:"government",    cap:0, psgPrice:0,    cpapOnly:true  },
   { id:"hc2", name:"รพ. วิภาราม",                 short:"วิภาราม",     city:"กรุงเทพฯ",    type:"private_ins",   cap:0, psgPrice:0,    cpapOnly:true  },
@@ -49,19 +29,20 @@ const INIT_HOSPITALS = [
   { id:"hc4", name:"รพ. กรุงเทพ BHQ",             short:"BHQ",         city:"กรุงเทพฯ",    type:"private_ins",   cap:0, psgPrice:0,    cpapOnly:true  },
 ];
 
+const DEFAULT_TECH_PIN = "00000";
 const INIT_TECHS = [
-  { id:"st1", name:"ฐิติชญาน์ วุฒิศรัณย์พร", nick:"ฟิล์ม"   },
-  { id:"st2", name:"ธิติพันธ์ หนองสระ",       nick:"ตั้ม"    },
-  { id:"st3", name:"ชนภา สังข์ช่วย",          nick:"แอน"    },
-  { id:"st4", name:"เบญจพร จิตต์พุทธคุณ",    nick:"ข้าวฟ่าง"},
-  { id:"st5", name:"มนัสนันท์ กอมาตย์",       nick:"เอิร์น 1"},
-  { id:"st6", name:"พจณิชา มูลทอง",           nick:"เอิร์น 2"},
+  { id:"st1", empId:"2406002", pin:"00000", name:"ฐิติชญาน์ วุฒิศรัณย์พร", nick:"ฟิล์ม"   },
+  { id:"st2", empId:"2507001", pin:"00000", name:"ธิติพันธ์ หนองสระ",       nick:"ตั้ม"    },
+  { id:"st4", empId:"2511001", pin:"00000", name:"เบญจพร จิตต์พุทธคุณ",    nick:"ข้าวฟ่าง"},
+  { id:"st5", empId:"2512004", pin:"00000", name:"มนัสนันท์ กอมาตย์",       nick:"เอิร์น 1"},
+  { id:"st6", empId:"2604001", pin:"00000", name:"พจณิชา มูลทอง",           nick:"เอิร์น 2"},
+  { id:"st7", empId:"2607001", pin:"00000", name:"ธนภัทร อินปรุ",           nick:"ธนภัทร"  },
 ];
 
 const INIT_USERS = [
-  { id:"admin",  name:"3N Admin",           role:"admin",  hospId:null },
-  { id:"tech",   name:"3N Sleep Technician",role:"tech",   hospId:null },
-  { id:"sales",  name:"3N Sales / ฝ่ายขาย", role:"sales",  hospId:null },
+  { id:"admin",  name:"3N Admin",              role:"admin",    hospId:null  },
+  { id:"tech",   name:"Sleep Tech 3N",          role:"tech",     hospId:null  },
+  { id:"sales",  name:"Sales 3N",               role:"sales",    hospId:null  },
   // รพ. Sleep Test + CPAP
   { id:"h1",     name:"รพ. บางปะกอก 8",         role:"hospital", hospId:"h1"  },
   { id:"h4",     name:"รพ. ราษฎร์บูรณะ",        role:"hospital", hospId:"h4"  },
@@ -75,16 +56,21 @@ const INIT_USERS = [
 
 
 // ข้อมูล assign Tech เดือนมิถุนายน (ทดสอบ)
-const SAMPLE_ASSIGNMENTS = {};
-const SAMPLE_CHECKINS    = {};
-
-// assignments backward-compatible helpers
-// รองรับทั้ง old format ["techId"] และ new format [{id,hospId}]
-const assignEntry  = (e) => typeof e === "string" ? { id:e, hospId:null } : e;
-const assignIds    = (arr=[]) => arr.map(e=>assignEntry(e).id);
-const assignHospId = (arr=[], techId) => {
-  const e = arr.map(assignEntry).find(x=>x.id===techId);
-  return e?.hospId||null;
+const SAMPLE_ASSIGNMENTS = {
+  "2026-06-03":  ["st1","st2"],
+  "2026-06-05":  ["st2"],
+  "2026-06-10":  ["st1","st4"],
+  "2026-06-12":  ["st5"],
+  "2026-06-17":  ["st1","st6"],
+  "2026-06-19":  ["st2","st4"],
+  "2026-06-24":  ["st5","st6"],
+};
+const SAMPLE_CHECKINS = {
+  "2026-06-03":  ["st1","st2"],
+  "2026-06-05":  ["st2"],
+  "2026-06-10":  ["st1","st4"],
+  "2026-06-12":  [],
+  "2026-06-17":  ["st1"],
 };
 
 const HOSP_TYPE_LABEL = { private_ins:"Private (มีประกัน)", private_noins:"Private (ไม่มีประกัน)", government:"รัฐบาล" };
@@ -227,15 +213,23 @@ const IllustrationCalendar = () => (
 );
 
 // ── Login ─────────────────────────────────────────────────────────────────────
-function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"330011",tech:"330022",sales:"330033"} }) {
-  const [sel,       setSel]       = useState(null);
-  const [tab,       setTab]       = useState("staff");
-  const [q,         setQ]         = useState("");
-  const [pinInput,  setPinInput]  = useState("");
-  const [pinError,  setPinError]  = useState(false);
-  const [showPin,   setShowPin]   = useState(false);
+function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, techs=INIT_TECHS }) {
+  const [sel, setSel] = useState(null);
+  const [tab, setTab] = useState("staff");
+  const [empId, setEmpId] = useState("");
+  const [empPin, setEmpPin] = useState("");
+  const [empErr, setEmpErr] = useState("");
+  const [q,   setQ]   = useState("");
 
-  const staff = INIT_USERS.filter(u=>u.role!=="hospital");
+  // Sleep Tech แต่ละคนล็อกอินด้วยชื่อตัวเอง (id = tech.id) เพื่อดูเวรตัวเอง
+  const techUsers = techs.map(t=>({ id:t.id, name:t.name, nick:t.nick, role:"tech", hospId:null, isLead:!!t.isLead }));
+  const staff = INIT_USERS.filter(u=>u.role!=="hospital" && u.role!=="tech");
+  const techLogin = () => {
+    const norm = v => String(v||"").trim().replace(/[๐-๙]/g,c=>String(c.charCodeAt(0)-0x0E50)).replace(/[０-９]/g,c=>String(c.charCodeAt(0)-0xFF10));
+    const t = techs.find(x=>norm(x.empId)===norm(empId));
+    if(!t || norm(t.pin||DEFAULT_TECH_PIN)!==norm(empPin)) { setEmpErr("รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง"); return; }
+    onLogin({ id:t.id, name:t.name, nick:t.nick, role:"tech", hospId:null, isLead:!!t.isLead });
+  };
   // Generate hospital users dynamically from current hospitals list
   const hospUsers = hospitals.map(h=>({
     id: h.id,
@@ -244,20 +238,19 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
     hospId: h.id,
     cpapOnly: h.cpapOnly,
     short: h.short,
-    pin: h.pin||"",
   }));
   const hosps = hospUsers;
   const filteredH = hosps.filter(u=>!q||u.name.toLowerCase().includes(q.toLowerCase()));
 
   const icon = r => r==="admin"?"ti-shield-check":r==="tech"?"ti-stethoscope":r==="sales"?"ti-shopping-cart":"ti-building-hospital";
-  const desc = u => u.role==="admin"?"ดู/เพิ่ม/แก้ไขทุก รพ.":u.role==="tech"?"ดูทุก รพ. + ยืนยันเวร":u.role==="sales"?"จัดการ CPAP Sales":u.cpapOnly?"CPAP Sales เท่านั้น":"Sleep Test + CPAP";
+  const desc = u => u.role==="admin"?"ดู/เพิ่ม/แก้ไขทุก รพ.":u.role==="tech"?(u.isLead?"หัวหน้า Sleep Tech — จัดเวรทีมได้":"Sleep Tech — ดูเวรตัวเอง + ยืนยันเวร"):u.role==="sales"?"จัดการ CPAP Sales":u.cpapOnly?"CPAP Sales เท่านั้น":"Sleep Test + CPAP";
   const roleColor = r => r==="admin"?"#1d4ed8":r==="tech"?"#7c3aed":r==="sales"?"#059669":"#0f766e";
 
   const Card = ({u}) => {
     const on = sel===u.id;
     const col = roleColor(u.role);
     return (
-      <div key={u.id} onClick={()=>{ setSel(u.id); setPinInput(""); setPinError(false); }}
+      <div key={u.id} onClick={()=>setSel(u.id)}
         style={{ padding:"11px 14px", borderRadius:12, cursor:"pointer",
           border:`1.5px solid ${on?col:"#e2e8f0"}`, background:on?`${col}0d`:"white",
           display:"flex", alignItems:"center", gap:11, transition:"all .12s",
@@ -324,17 +317,17 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
       </div>
 
       {/* Right login panel */}
-      <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, padding:"40px 40px", overflowY:"auto", background:"#f8fafc" }}>
+      <div style={{ flex:1, display:"flex", flexDirection:"column", padding:"40px 40px", overflowY:"auto", background:"#f8fafc" }}>
         <div style={{ width:"100%", maxWidth:420, margin:"auto" }}>
 
           <div style={{ marginBottom:24 }}>
-            <div style={{ fontSize:26, fontWeight:800, color:T.navy, letterSpacing:"-0.02em", marginBottom:6 }}>ยินดีต้อนรับ</div>
+            <div style={{ fontSize:26, fontWeight:800, color:T.navy, letterSpacing:"-0.02em", marginBottom:6 }}>ยินดีต้อนรับ <span style={{ fontSize:10, fontWeight:600, color:"#94a3b8", marginLeft:6 }}>เวอร์ชัน 18 พ.ย. 14:00</span></div>
             <div style={{ fontSize:13, color:T.muted }}>เลือกบทบาทเพื่อเข้าใช้งานระบบ</div>
           </div>
 
           {/* Tab switcher */}
           <div style={{ display:"flex", background:"#e2e8f0", borderRadius:12, padding:3, marginBottom:16 }}>
-            {[["staff","👤 เจ้าหน้าที่ 3N"],["hospital",`🏥 โรงพยาบาล (${hosps.length})`]].map(([id,lb])=>(
+            {[["staff","👤 Admin/Sales"],["tech","🩺 Sleep Tech"],["hospital",`🏥 รพ. (${hosps.length})`]].map(([id,lb])=>(
               <button key={id} onClick={()=>setTab(id)}
                 style={{ flex:1, padding:"9px 8px", fontSize:12, fontWeight:tab===id?700:400, borderRadius:10, border:"none", background:tab===id?"white":"transparent", color:tab===id?T.navy:T.muted, cursor:"pointer", fontFamily:FONT, boxShadow:tab===id?"0 1px 4px rgba(0,0,0,.1)":"none", transition:"all .12s" }}>
                 {lb}
@@ -347,6 +340,22 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
             <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
               {staff.map(u=><Card key={u.id} u={u}/>)}
             </div>
+          )}
+
+          {/* Sleep Tech: กรอกรหัสพนักงาน */}
+          {tab==="tech" && (
+            <form onSubmit={e=>{ e.preventDefault(); techLogin(); }} style={{ display:"flex", flexDirection:"column", gap:10 }}>
+              <div style={{ fontSize:12, color:T.muted }}>กรอกรหัสพนักงานและรหัสผ่าน (รหัสผ่านเริ่มต้น 00000 — เปลี่ยนได้หลังเข้าระบบ)</div>
+              <input value={empId} onChange={e=>{ setEmpId(e.target.value); setEmpErr(""); }} placeholder="รหัสพนักงาน เช่น 2406002" inputMode="numeric" autoComplete="username"
+                style={{ width:"100%", padding:"13px 14px", fontSize:15, border:"1.5px solid #e2e8f0", borderRadius:11, outline:"none", background:"white", color:T.ink, boxSizing:"border-box", fontFamily:FONT }}/>
+              <input value={empPin} onChange={e=>{ setEmpPin(e.target.value); setEmpErr(""); }} placeholder="รหัสผ่าน" type="password" autoComplete="current-password"
+                style={{ width:"100%", padding:"13px 14px", fontSize:15, border:"1.5px solid #e2e8f0", borderRadius:11, outline:"none", background:"white", color:T.ink, boxSizing:"border-box", fontFamily:FONT }}/>
+              {empErr && <div style={{ fontSize:12, color:"#dc2626", fontWeight:600 }}>{empErr}</div>}
+              <button type="submit" disabled={!empId||!empPin}
+                style={{ padding:"15px", fontSize:15, fontWeight:700, borderRadius:13, background:(empId&&empPin)?"#7c3aed":"#e2e8f0", color:(empId&&empPin)?"white":"#94a3b8", border:"none", cursor:(empId&&empPin)?"pointer":"not-allowed", fontFamily:FONT }}>
+                เข้าสู่ระบบ
+              </button>
+            </form>
           )}
 
           {/* Hospital list with search */}
@@ -366,73 +375,18 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
             </>
           )}
 
-          {/* PIN input — ทั้ง staff และ รพ. */}
-          {(() => {
-            const selUser = sel ? (INIT_USERS.find(x=>x.id===sel) || hospUsers.find(x=>x.id===sel)) : null;
-            const selHosp = selUser?.role==="hospital" ? hospitals.find(h=>h.id===selUser.hospId) : null;
-            // staff ใช้ pin จาก INIT_USERS, รพ. ใช้ pin จาก hospitals
-            const HOSP_DEFAULT_PIN = "3n2569";
-            const staffPinMap = { admin: staffPins.admin, tech: staffPins.tech, sales: staffPins.sales };
-            const rawPin  = selUser?.role==="hospital"
-              ? (selHosp?.pin || HOSP_DEFAULT_PIN)
-              : (staffPinMap[selUser?.role] || "");
-            const userPin = rawPin;
-            const needPin = selUser ? true : false;
-            const pinOwnerName = selUser?.role==="hospital" ? selHosp?.name : selUser?.name;
-            return needPin ? (
-              <div style={{ marginTop:14, display:"flex", flexDirection:"column", gap:8 }}>
-                <div style={{ fontSize:12, fontWeight:600, color:T.navy, display:"flex", alignItems:"center", gap:6 }}>
-                  <i className="ti ti-lock" style={{ fontSize:14, color:"#7c3aed" }}></i>
-                  กรอก PIN เพื่อเข้าใช้งาน ({pinOwnerName})
-                </div>
-                <div style={{ position:"relative" }}>
-                  <input
-                    type={showPin?"text":"password"}
-                    value={pinInput}
-                    onChange={e=>{ setPinInput(e.target.value.slice(0,20)); setPinError(false); }}
-                    onKeyDown={e=>{ if(e.key==="Enter" && pinInput.length>=4) {
-                      if(pinInput===userPin){ onLogin(selUser); }
-                      else { setPinError(true); setPinInput(""); }
-                    }}}
-                    placeholder="กรอก PIN"
-                    maxLength={20}
-                    style={{ width:"100%", padding:"12px 42px 12px 14px", fontSize:18, letterSpacing:8, border:`2px solid ${pinError?"#fca5a5":pinInput.length>=4?"#7c3aed":"#e2e8f0"}`, borderRadius:12, outline:"none", fontFamily:"monospace", boxSizing:"border-box", background:pinError?"#fef2f2":"white", color:T.navy, textAlign:"center" }}
-                  />
-                  <button onClick={()=>setShowPin(v=>!v)}
-                    style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, fontSize:16 }}>
-                    <i className={`ti ${showPin?"ti-eye-off":"ti-eye"}`}></i>
-                  </button>
-                </div>
-                {pinError && (
-                  <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, color:"#dc2626", padding:"8px 12px", background:"#fef2f2", borderRadius:8, border:"0.5px solid #fecaca" }}>
-                    <i className="ti ti-alert-triangle" style={{ fontSize:13 }}></i>
-                    PIN ไม่ถูกต้อง กรุณาลองใหม่
-                  </div>
-                )}
-              </div>
-            ) : null;
-          })()}
-
           {/* Login button */}
-          <button onClick={()=>{
+          {tab!=="tech" && <button onClick={()=>{
               if(!sel) return;
-              const u = INIT_USERS.find(x=>x.id===sel) || hospUsers.find(x=>x.id===sel);
-              if(!u) return;
-              // ตรวจ PIN ถ้าเป็น รพ. ที่มี PIN
-              // ตรวจ PIN — staff ใช้ u.pin, รพ. ใช้ hospitals pin
-              const HOSP_DEFAULT_PIN = "3n2569";
-              const staffPinMap2 = { admin: staffPins.admin, tech: staffPins.tech, sales: staffPins.sales };
-              const uPin = u.role==="hospital"
-                ? (hospitals.find(x=>x.id===u.hospId)?.pin || HOSP_DEFAULT_PIN)
-                : (staffPinMap2[u.role] || "");
-              if(pinInput!==uPin) { setPinError(true); setPinInput(""); return; }
-              onLogin(u);
+              // ค้นใน INIT_USERS (admin/tech/sales) ก่อน ถ้าไม่เจอ → ค้นใน hospUsers (ทุก รพ.)
+              const u = INIT_USERS.find(x=>x.id===sel) || techUsers.find(x=>x.id===sel) || hospUsers.find(x=>x.id===sel);
+              if(u) onLogin(u);
             }}
             disabled={!sel}
-            style={{ marginTop:14, width:"100%", padding:"15px", fontSize:15, fontWeight:700, borderRadius:13, background:sel?"#1d4ed8":"#e2e8f0", color:sel?"white":"#94a3b8", border:"none", cursor:sel?"pointer":"not-allowed", fontFamily:FONT, display:"flex", alignItems:"center", justifyContent:"center", gap:8, boxShadow:sel?"0 4px 18px rgba(29,78,216,.3)":"none", transition:"all .15s" }}>
+            style={{ marginTop:18, width:"100%", padding:"15px", fontSize:15, fontWeight:700, borderRadius:13, background:sel?"#1d4ed8":"#e2e8f0", color:sel?"white":"#94a3b8", border:"none", cursor:sel?"pointer":"not-allowed", fontFamily:FONT, display:"flex", alignItems:"center", justifyContent:"center", gap:8, boxShadow:sel?"0 4px 18px rgba(29,78,216,.3)":"none", transition:"all .15s" }}>
             <i className="ti ti-login" style={{ fontSize:17 }}></i>
             เข้าสู่ระบบ
-          </button>
+          </button>}
 
           <div style={{ marginTop:20, display:"flex", alignItems:"center", justifyContent:"center", gap:16 }}>
             {[["ti-shield-check","ปลอดภัย"],["ti-lock","ข้อมูลลับ"],["ti-building-hospital",`${INIT_USERS.filter(u=>u.role==="hospital").length} โรงพยาบาล`]].map(([ic,lb])=>(
@@ -506,9 +460,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
   const [year,  setYear]  = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
   const [movingAppt, setMovingAppt] = useState(null);
-  const [filterHosp,   setFilterHosp]   = useState("all");
-  const [showExcelImport, setShowExcelImport] = useState(false);
-  const [lastImportIds,  setLastImportIds]  = useState([]);
+  const [filterHosp, setFilterHosp] = useState("all");
 
   const toggleHoliday = (dateKey) => {
     setCompanyHolidays(prev => prev.includes(dateKey) ? prev.filter(d=>d!==dateKey) : [...prev, dateKey]);
@@ -530,15 +482,15 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
     const d   = i+1;
     const key = mkds(year,month,d);
     const appts = visible.filter(a => a.date===key && (filterHosp==="all" || a.hospId===filterHosp));
-    const allAppts = visible.filter(a => a.date===key); // for capacity check (ไม่ filter รพ.)
-    const assigned = assignIds(assignments[key] || []);
+    const allAppts = visible.filter(a => a.date===key); // for capacity check
+    const assigned = assignments[key] || [];
     const checked  = checkins[key]    || [];
     const dow = new Date(year,month,d).getDay();
     const isSun = dow===0;
     const isToday = d===today.getDate() && month===today.getMonth() && year===today.getFullYear();
     const isPast = new Date(year,month,d) < new Date(new Date().toDateString());
-    // activeAppts ใช้ appts (filtered by รพ.) เพื่อให้ counter/progress ถูกต้องตาม filter
-    const activeAppts = appts.filter(a=>a.status!=="cancelled");
+    // capacity = max of all hospital caps for appointments that day
+    const activeAppts = allAppts.filter(a=>a.status!=="cancelled");
     const cap = activeAppts.length>0 ? activeAppts.reduce((mx,a) => { const h=hospitals.find(x=>x.id===a.hospId); return Math.max(mx, h?.cap||2); }, 0) : (allAppts[0] ? (hospitals.find(x=>x.id===allAppts[0].hospId)?.cap||2) : 2);
     const full = activeAppts.length >= cap;
     const block = dayBlocks[key] || null;
@@ -550,21 +502,11 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
     setMovingAppt(null);
   };
 
-  const toggleAssign = (key,techId,hospId=null) => {
-    setAssignments(prev => {
-      const cur = prev[key]||[];
-      const ids = assignIds(cur);
-      if(ids.includes(techId)) {
-        // ลบออก
-        return { ...prev,[key]:cur.filter(e=>assignEntry(e).id!==techId) };
-      } else {
-        // เพิ่มใหม่ พร้อม hospId
-        return { ...prev,[key]:[...cur,{id:techId,hospId}] };
-      }
-    });
+  const toggleAssign = (key,techId) => {
+    setAssignments(prev => { const cur=prev[key]||[]; return { ...prev,[key]:cur.includes(techId)?cur.filter(x=>x!==techId):[...cur,techId] }; });
   };
   const toggleCheckin = (key,techId) => {
-    setCheckins(prev => { const cur=prev[key]||[]; return { ...prev,[key]:assignIds(cur).includes(techId)?cur.filter(x=>x!==techId):[...cur,techId] }; });
+    setCheckins(prev => { const cur=prev[key]||[]; return { ...prev,[key]:cur.includes(techId)?cur.filter(x=>x!==techId):[...cur,techId] }; });
   };
 
   // monthly stats
@@ -573,330 +515,32 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
   const totalShifts = Object.entries(assignments).filter(([k])=>k.startsWith(`${year}-${String(month+1).padStart(2,"0")}`)).reduce((s,[,v])=>s+v.length,0);
   const totalOk     = Object.entries(checkins).filter(([k])=>k.startsWith(`${year}-${String(month+1).padStart(2,"0")}`)).reduce((s,[,v])=>s+v.length,0);
 
-  // ── Excel download template ──
-  const downloadTemplate = () => {
-    const hosp = hospitals.find(h=>h.id===user.hospId);
-    // Template ตรงกับระบบ 3N Sleep Care
-    const headers = [
-      "HN",
-      "ชื่อ-นามสกุล",
-      "เบอร์โทร (10 หลัก)",
-      "วันนัดหมาย (DD/MM/YYYY พ.ศ.)",
-      "ประเภทการตรวจ",
-      "สิทธิ์การรักษา",
-      "โรคประจำตัว",
-      "ยานอนหลับ"
-    ];
-    const guide = [
-      "--- คำอธิบาย ---",
-      "นำหน้าด้วยคำนำหน้า เช่น นาย/น.ส./นาง",
-      "ตัวเลขล้วน ไม่ต้องมีขีด",
-      "เช่น 01/09/2569",
-      "full_night | split_night | titration",
-      "ประกันสังคม | เงินสด | ข้าราชการ | ประกันสุขภาพ | รัฐวิสาหกิจ",
-      "ระบุโรค เช่น DM, HT (ถ้าไม่มีเว้นว่าง)",
-      "ใช่ หรือ ไม่ใช่"
-    ];
-    const blank = ["","","","","","","",""];
-    const ex1 = ["8-69-007793","น.ส. สิรินพร พานธงรักษ์","0832762592","31/08/2569","full_night","ประกันสังคม","DM, HT","ใช่"];
-    const ex2 = ["8-63-037244","น.ส. สุวิมล นุกูลวุฒิโอภาส","0826143526","22/08/2569","full_night","ประกันสังคม","","ไม่ใช่"];
-    const ex3 = ["8-67-013873","นาย วรัญชิต อริยพา","0824466842","05/09/2569","full_night","เงินสด","Obesity","ใช่"];
-    const ex4 = ["8-62-031312","นาย กิจธณพงษ์ โพธิ์งาม","0945069575","08/09/2569","full_night","ข้าราชการ","DM","ไม่ใช่"];
-    const csvContent = [headers, guide, blank, ex1, ex2, ex3, ex4].map(r=>r.join(",")).join("\n");
-    const bom = "﻿"; // UTF-8 BOM สำหรับ Excel ภาษาไทย
-    const blob = new Blob([bom+csvContent], {type:"text/csv;charset=utf-8"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `3N_template_นัดหมาย_${hosp?.short||"รพ"}_${new Date().toISOString().slice(0,10)}.csv`;
-    a.click(); URL.revokeObjectURL(url);
-  };
-
-  // ── Excel import ──
-  const importExcel = (file) => {
-    const isXlsx = /\.xlsx?$/i.test(file.name);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        let rows = [];
-        if(isXlsx) {
-          const XLSX = window._XLSX || window.XLSX;
-          if(!XLSX) { alert("กำลังโหลด SheetJS กรุณารอสักครู่แล้วลองใหม่"); return; }
-          const wb = XLSX.read(new Uint8Array(e.target.result), {type:"array", cellDates:true, raw:false});
-          const ws = wb.Sheets[wb.SheetNames[0]];
-          // format วันที่เป็น DD/MM/YYYY (พ.ศ.) เพื่อ parse ได้ถูกต้อง
-          const dateEncoder = (v) => {
-            if(v instanceof Date) {
-              let yr = v.getFullYear();
-              // Excel เก็บปี ค.ศ. แต่ไฟล์ รพ. อาจเป็น พ.ศ. → SheetJS อ่าน serial เป็น ค.ศ. เสมอ
-              // ปี ค.ศ. 2026 = พ.ศ. 2569 → ถ้า yr < 2400 คือ ค.ศ. แล้ว
-              const m = String(v.getMonth()+1).padStart(2,"0");
-              const d = String(v.getDate()).padStart(2,"0");
-              return `${d}/${m}/${yr}`;
-            }
-            return v;
-          };
-          rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:"", raw:false})
-            .map(row => row.map(cell => cell instanceof Date ? dateEncoder(cell) : cell));
-        } else {
-          // CSV — decode UTF-8 with BOM support
-          const arr = new Uint8Array(e.target.result);
-          const text = new TextDecoder("utf-8").decode(arr).replace(/^﻿/,"");
-          rows = text.split(/\r?\n/)
-            .filter(l=>l.trim())
-            .map(line=>line.split(",").map(c=>c.trim().replace(/^"|"$/g,"")));
-        }
-        // ตรวจ header row เพื่อ detect format อัตโนมัติ
-        const headerRow = rows[0] ? rows[0].map(c=>String(c||"").trim()) : [];
-        const isHospFileFormat = headerRow.some(h=>["ลำดับ","รายชื่อ-นามสกุล","วันที่นัดหมาย","วันที่ส่งชื่อ"].includes(h));
-
-        // กรองเอาเฉพาะ data rows
-        const dataRows = rows.slice(1).filter(r=>{
-          if(!r || r.every(c=>!String(c||"").trim())) return false;
-          const col0 = String(r[0]||"").trim();
-          if(isHospFileFormat) {
-            // format รพ.: ต้องมี ลำดับ (ตัวเลข) ใน col0
-            return /^\d+$/.test(col0);
-          }
-          // template: ข้าม header/note rows
-          return col0 && !col0.startsWith("---") && !col0.startsWith("*(") && col0.toLowerCase()!=="hn";
-        });
-        const newAppts = [];
-        dataRows.forEach((cols, i) => {
-          let hn, name, phone, dateStr, testType, payType, diagnosis;
-          if(isHospFileFormat) {
-            // format รพ. BPK8: ลำดับ(0),วันส่ง(1),HN(2),ชื่อ(3),สิทธิ์(4),เบอร์(5),วันนัด(6),ยานอนหลับ(7)
-            hn        = String(cols[2]||"").trim();
-            name      = String(cols[3]||"").trim();
-            phone     = String(cols[5]||"").trim();
-            dateStr   = String(cols[6]||"").trim();
-            testType  = "full_night";
-            payType   = String(cols[4]||"").trim();
-            diagnosis = ""; // ไม่มีในไฟล์รพ.
-          } else {
-            // template: HN,ชื่อ,เบอร์,วันนัด,ประเภท,สิทธิ์,โรค,ยานอนหลับ
-            [hn, name, phone, dateStr, testType, payType, diagnosis] = cols.map(c=>String(c||"").trim());
-          }
-          if(!hn && !name) return;
-
-          // แปลงสิทธิ์ภาษาไทย → code
-          const payMap = {
-            "ประกันสังคม":"social_security","ประกันสุขภาพ":"health_insurance",
-            "ข้าราชการ":"civil_servant","กรม":"civil_servant","ราชการ":"civil_servant",
-            "เงินสด":"self_pay","cash":"self_pay","self_pay":"self_pay",
-            "รัฐวิสาหกิจ":"state_enterprise","บริษัท":"direct_billing",
-            "social_security":"social_security","civil_servant":"civil_servant",
-            "health_insurance":"health_insurance","state_enterprise":"state_enterprise",
-          };
-          const payCode = payMap[payType] || payMap[Object.keys(payMap).find(k=>payType?.includes(k))] || "social_security";
-
-          // parse date — รองรับ string "d/m/yyyy" และ datetime object ที่ SheetJS แปลงมา
-          let date = "";
-          const parseDateStr = (s) => {
-            if(!s) return "";
-            s = String(s).trim();
-            // SheetJS datetime: ISO string "2026-08-03T00:00:00.000Z"
-            if(s.includes("T") || s.match(/^\d{4}-\d{2}-\d{2}/)) {
-              const dt = new Date(s);
-              if(!isNaN(dt)) {
-                let yr = dt.getUTCFullYear();
-                if(yr > 2400) yr -= 543; // ถ้า SheetJS ส่ง พ.ศ. มา
-                return `${yr}-${String(dt.getUTCMonth()+1).padStart(2,"0")}-${String(dt.getUTCDate()).padStart(2,"0")}`;
-              }
-            }
-            // string d/m/yyyy หรือ d/m/yy (รองรับทั้ง พ.ศ. และ ค.ศ.)
-            const dm = s.match(/(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
-            if(dm) {
-              let d=parseInt(dm[1]), mo=parseInt(dm[2]), yr=parseInt(dm[3]);
-              if(yr<100) yr += (yr>=43?2500:2600);
-              if(yr>2400) yr-=543; // พ.ศ. → ค.ศ.
-              // ถ้าเป็นปี ค.ศ. 2025-2030 → ใช้ได้เลย
-              if(yr>=2024&&yr<=2100) return `${yr}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
-            }
-            return "";
-          };
-          date = parseDateStr(dateStr);
-
-          const phoneClean = phone?.replace(/\D/g,"") || "";
-          const validTypes = ["full_night","split_night","titration","home_sleep_test"];
-          // อ่าน sleepMed — รพ. format: col[7], template: col[7]
-          const sleepMedRaw = String(cols[7]||"").trim().toLowerCase();
-          const sleepMed = ["ใช่","yes","true","1"].includes(sleepMedRaw) ? true
-                         : ["ไม่ใช่","no","false","0"].includes(sleepMedRaw) ? false
-                         : null; // ไม่ระบุ
-          newAppts.push({
-            id: `xl_${Date.now()}_${i}_${Math.random().toString(36).slice(2,6)}`,
-            hn: hn||"—",
-            name: name||"ไม่ระบุ",
-            phone: phoneClean,
-            phoneError: phoneClean.length!==10 ? `เบอร์ไม่ครบ 10 หลัก` : "",
-            date: date || new Date().toISOString().split("T")[0],
-            hospId: user.hospId,
-            status: "active",
-            apptType: "sleep_test",
-            sleepTestType: validTypes.includes(testType) ? testType : "full_night",
-            paymentType: payCode,
-            journeyStatus: "scheduled",
-            sleepMed: sleepMed,
-            note: diagnosis ? `โรคประจำตัว: ${diagnosis}` : "",
-            diagnosis: diagnosis||"",
-            cancelReason:"", cancelledAt:null,
-          });
-        });
-        if(newAppts.length > 0) {
-          // ตรวจ capacity ของแต่ละวัน
-          const overCap = [];
-          const dateGroups = {};
-          newAppts.forEach(a=>{ dateGroups[a.date] = (dateGroups[a.date]||0)+1; });
-          Object.entries(dateGroups).forEach(([date, count])=>{
-            const existCount = appointments.filter(a=>a.date===date && a.status!=="cancelled" && a.hospId===user.hospId).length;
-            const hosp = hospitals.find(h=>h.id===user.hospId);
-            const cap = hosp?.cap || 2;
-            if(existCount + count > cap) {
-              overCap.push({ date, existing:existCount, adding:count, cap });
-            }
-          });
-          if(overCap.length > 0) {
-            const msg = overCap.map(o=>{
-              const [yr,mo,d] = o.date.split("-");
-              return `• ${d}/${mo}/${parseInt(yr)+543}: มีแล้ว ${o.existing} ราย + นำเข้า ${o.adding} ราย = ${o.existing+o.adding} ราย (cap ${o.cap})`;
-            }).join("\n");
-            const proceed = window.confirm(
-              `⚠️ วันต่อไปนี้จะเกิน capacity:\n\n${msg}\n\nต้องการนำเข้าต่อหรือไม่?`
-            );
-            if(!proceed) return;
-          }
-          setAppointments(prev=>[...prev,...newAppts]);
-          setLastImportIds(newAppts.map(a=>a.id));
-          const overMsg = overCap.length > 0 ? `\n⚠️ ${overCap.length} วันเกิน capacity` : "";
-          alert(`✅ นำเข้าสำเร็จ ${newAppts.length} รายการ${overMsg}\n\nกด "ลบที่นำเข้าล่าสุด" เพื่อยกเลิกได้`);
-          setShowExcelImport(false);
-        } else {
-          alert("❌ ไม่พบข้อมูลในไฟล์ กรุณาตรวจสอบ format");
-        }
-      } catch(err) {
-        alert("❌ เกิดข้อผิดพลาด: " + err.message);
-      }
-    };
-    if(isXlsx) {
-      reader.readAsArrayBuffer(file);
-    } else {
-      reader.readAsArrayBuffer(file);
-    }
-  };
-
   return (
     <div style={{ display:"flex",height:"100%",overflow:"hidden" }}>
-    {showExcelImport && (
-      <div onClick={e=>{if(e.target===e.currentTarget)setShowExcelImport(false);}}
-        style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(5,15,50,0.7)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,fontFamily:FONT}}>
-        <div style={{width:"100%",maxWidth:500,background:"white",borderRadius:18,overflow:"hidden",boxShadow:"0 30px 80px rgba(0,0,0,.4)"}}>
-          <div style={{padding:"16px 20px",background:"linear-gradient(135deg,#065f46,#059669)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-            <div style={{fontSize:15,fontWeight:800,color:"white",display:"flex",alignItems:"center",gap:8}}>
-              <i className="ti ti-table-import" style={{fontSize:17}}></i>
-              นำเข้านัดหมายจาก Excel / CSV
-            </div>
-            <button onClick={()=>setShowExcelImport(false)} style={{width:28,height:28,borderRadius:8,background:"rgba(255,255,255,.2)",border:"none",color:"white",cursor:"pointer",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center"}}>×</button>
-          </div>
-          <div style={{padding:"20px 22px",display:"flex",flexDirection:"column",gap:14}}>
-            {/* Step 1 */}
-            <div style={{padding:"14px 16px",background:"#eff6ff",borderRadius:12,border:"1px solid #bfdbfe"}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#1d4ed8",marginBottom:8,display:"flex",alignItems:"center",gap:6}}>
-                <span style={{width:22,height:22,borderRadius:6,background:"#1d4ed8",color:"white",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800}}>1</span>
-                ดาวน์โหลด Template
-              </div>
-              <div style={{fontSize:12,color:"#374151",marginBottom:10,lineHeight:1.6}}>
-                ดาวน์โหลดไฟล์ Template (.csv) แล้วกรอกข้อมูลผู้ป่วยใน Excel หรือ Google Sheets
-                <br/>คอลัมน์: HN · ชื่อ · เบอร์ · วันนัด · ประเภท · สิทธิ์ · โรคประจำตัว
-              </div>
-              <button onClick={downloadTemplate}
-                style={{display:"flex",alignItems:"center",gap:6,padding:"8px 16px",fontSize:12,fontWeight:700,borderRadius:9,border:"1.5px solid #3b82f6",background:"white",color:"#1d4ed8",cursor:"pointer",fontFamily:FONT}}>
-                <i className="ti ti-download" style={{fontSize:13}}></i>
-                ดาวน์โหลด Template.csv
-              </button>
-            </div>
-            {/* Step 2 */}
-            <div style={{padding:"14px 16px",background:"#f0fdf4",borderRadius:12,border:"1px solid #86efac"}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#166534",marginBottom:8,display:"flex",alignItems:"center",gap:6}}>
-                <span style={{width:22,height:22,borderRadius:6,background:"#059669",color:"white",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800}}>2</span>
-                Upload ไฟล์ที่กรอกแล้ว
-              </div>
-              <div style={{fontSize:12,color:"#374151",marginBottom:10}}>
-                Save เป็น .csv แล้ว upload กลับเข้าระบบ
-              </div>
-              <label style={{display:"flex",alignItems:"center",gap:6,padding:"8px 16px",fontSize:12,fontWeight:700,borderRadius:9,border:"1.5px solid #22c55e",background:"white",color:"#166534",cursor:"pointer",fontFamily:FONT,width:"fit-content"}}>
-                <i className="ti ti-upload" style={{fontSize:13}}></i>
-                เลือกไฟล์ Excel / CSV
-                <input type="file" accept=".csv,.xlsx,.xls" onChange={e=>{if(e.target.files[0]) importExcel(e.target.files[0]);}} style={{display:"none"}}/>
-              </label>
-            </div>
-            {/* Format hint */}
-            <div style={{padding:"10px 14px",background:"#fef9c3",borderRadius:10,border:"0.5px solid #fde047",fontSize:11,color:"#854d0e",lineHeight:1.7}}>
-              <i className="ti ti-info-circle" style={{marginRight:6}}></i>
-              <strong>รองรับไฟล์:</strong> .xlsx, .xls (Excel) และ .csv<br/>
-              <strong>วันที่:</strong> DD/MM/YYYY (พ.ศ.) เช่น 31/08/2569<br/>
-              <strong>ประเภทตรวจ:</strong> full_night / split_night / titration<br/>
-              <strong>สิทธิ์:</strong> ประกันสังคม / เงินสด / ข้าราชการ / ประกันสุขภาพ / รัฐวิสาหกิจ<br/>
-              <strong>หมายเหตุ:</strong> รองรับทั้ง format นี้ และ format Excel ของ รพ. โดยตรง
-            </div>
-          </div>
-        </div>
-      </div>
-    )}
 
       {/* LEFT: day list */}
       <div style={{ flex:1,...FL,overflow:"hidden" }}>
         {/* Topbar */}
-        <div style={{ borderBottom:`1px solid ${T.line}`,background:T.card,flexShrink:0 }}>
-          {/* Row 1: เดือน + ปุ่มเลื่อน */}
-          <div style={{ padding:"12px 18px 8px",...R,justifyContent:"space-between" }}>
+        <div style={{ padding:"16px 22px",borderBottom:`1px solid ${T.line}`,background:T.card,...R,justifyContent:"space-between",flexShrink:0 }}>
+          <div style={{ ...R,gap:14 }}>
             <div style={{ fontSize:22,fontWeight:800,color:T.navy,letterSpacing:"-0.02em" }}>
               {TMF[month]} <span style={{ color:T.faint,fontWeight:400,fontSize:18 }}>{year+543}</span>
             </div>
-            <div style={{ ...R,gap:6 }}>
-              {/* ปุ่ม Excel Import/Export — เฉพาะ hospital */}
-              {user.role==="hospital" && (<>
-                <button onClick={()=>setShowExcelImport(true)}
-                  style={{ display:"flex",alignItems:"center",gap:6,padding:"7px 14px",fontSize:12,fontWeight:700,borderRadius:9,border:"1.5px solid #86efac",background:"#f0fdf4",color:"#166534",cursor:"pointer",fontFamily:FONT }}>
-                  <i className="ti ti-table-import" style={{fontSize:14}}></i>
-                  นำเข้า Excel
-                </button>
-                {lastImportIds.length>0 && (
-                  <button onClick={()=>{
-                    if(window.confirm(`ลบรายการที่นำเข้าล่าสุด ${lastImportIds.length} รายการ?`)){
-                      setAppointments(prev=>prev.filter(a=>!lastImportIds.includes(a.id)));
-                      setLastImportIds([]);
-                    }
-                  }}
-                    style={{ display:"flex",alignItems:"center",gap:6,padding:"7px 14px",fontSize:12,fontWeight:700,borderRadius:9,border:"1.5px solid #fca5a5",background:"#fef2f2",color:"#dc2626",cursor:"pointer",fontFamily:FONT }}>
-                    <i className="ti ti-trash" style={{fontSize:14}}></i>
-                    ลบที่นำเข้าล่าสุด ({lastImportIds.length})
-                  </button>
-                )}
-              </>)}
+            <div style={{ ...R,gap:3 }}>
               <button onClick={prev} style={{ width:34,height:34,border:`1px solid ${T.line}`,borderRadius:9,background:T.surf,color:T.muted,cursor:"pointer",fontSize:17,...R,justifyContent:"center" }}>‹</button>
               <button onClick={next} style={{ width:34,height:34,border:`1px solid ${T.line}`,borderRadius:9,background:T.surf,color:T.muted,cursor:"pointer",fontSize:17,...R,justifyContent:"center" }}>›</button>
             </div>
           </div>
-          {/* Row 2: Hospital filter — แถวแยก คลิกได้แน่นอน */}
-          <div style={{ padding:"0 18px 10px",display:"flex",flexWrap:"wrap",gap:6 }}>
+
+          {/* Hospital filter */}
+          <div style={{ ...R,gap:5,flexWrap:"wrap" }}>
             {(user.role!=="hospital"
-              ? [{id:"all",short:"ทั้งหมด"},...hospitals.filter(h=>!h.cpapOnly)]
+              ? [{id:"all",short:"ทั้งหมด"},...hospitals.filter(h=>!h.cpapOnly)]  // ไม่แสดง CPAP-only
               : hospitals.filter(h=>h.id===user.hospId)
             ).map(h=>{
               const on = filterHosp===h.id;
               const c  = h.id!=="all" ? hc(h.id,hospitals) : null;
-              return (
-                <button key={h.id}
-                  onClick={()=>setFilterHosp(on && h.id!=="all" ? "all" : h.id)}
-                  style={{ padding:"5px 13px",fontSize:12,borderRadius:20,cursor:"pointer",fontFamily:FONT,
-                    fontWeight:on?700:400,
-                    border:on?`2px solid ${c?c.dot:T.blue}`:`1px solid ${T.line}`,
-                    background:on?(c?c.bg:T.blueL):T.card,
-                    color:on?(c?c.text:T.blue):T.muted,
-                    transition:"all .15s" }}>
-                  {h.short}
-                </button>
-              );
+              return <div key={h.id} onClick={()=>setFilterHosp(h.id)} style={{ padding:"4px 11px",fontSize:11,borderRadius:20,cursor:"pointer",fontWeight:on?600:400,border:on?`1.5px solid ${c?c.dot:T.blue}`:`0.5px solid ${T.line}`,background:on?(c?c.bg:T.blueL):T.card,color:on?(c?c.text:T.blue):T.muted,transition:"all .1s" }}>{h.short}</div>;
             })}
           </div>
         </div>
@@ -913,10 +557,8 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
         )}
 
         {/* Day list */}
-        <div style={{ flex:1,overflowY:"auto",minHeight:0,padding:"12px 16px",...FL,gap:6 }}>
+        <div style={{ flex:1,overflowY:"auto",padding:"12px 16px",...FL,gap:6 }}>
           {days.map(({ d,key,appts,allAppts,activeAppts,assigned,checked,isSun,isToday,isPast,full,cap,block }, di) => {
-            // ซ่อนวันว่างเมื่อ filter เป็น รพ. ใดรพ. หนึ่ง (ไม่ใช่ "ทั้งหมด")
-            if(filterHosp!=="all" && appts.length===0 && !assigned.length) return null;
             const dow = new Date(year,month,d).getDay();
             const dayLabel = DAYS[dow];
             const isClickable = movingAppt && !isPast;
@@ -932,7 +574,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
                   border: isHoliday?`1.5px solid #fed7aa`: block?`1.5px solid #a78bfa`: isToday?`2px solid ${T.blue}`: isClickable?`1.5px dashed ${full?"#ef4444":T.blue}`: di%2===0 ? "0.5px solid #e2e8f0" : "0.5px solid #bfdbfe",
                   borderRadius:12, padding:"12px 14px",
                   cursor:isClickable?"pointer":"default",
-                  
+                  opacity:isPast&&!isToday?.55:1,
                   transition:"all .1s",
                   boxShadow: isToday?"0 0 0 2px #3b82f620":di%2===1?"inset 3px 0 0 #3b82f6":"none"
                 }}>
@@ -971,14 +613,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
                             {activeAppts.length} / {cap} คน
                             {allAppts.length > activeAppts.length && <span style={{ color:"#ef4444",marginLeft:6,fontSize:11 }}>({allAppts.length-activeAppts.length} ยกเลิก)</span>}
                           </span>
-                          {full && <span style={{ fontSize:10,padding:"2px 7px",borderRadius:10,background:"#fef2f2",color:"#991b1b",fontWeight:700,display:"flex",alignItems:"center",gap:3 }}>
-                            <i className="ti ti-alert-triangle" style={{fontSize:10}}></i>เต็ม {activeAppts.length}/{cap} คน
-                          </span>}
-                          {!full && activeAppts.length>0 && cap>0 && (
-                            <span style={{ fontSize:10,padding:"2px 7px",borderRadius:10,background:"#f0fdf4",color:"#166534",fontWeight:500 }}>
-                              {activeAppts.length}/{cap} คน
-                            </span>
-                          )}
+                          {full && <span style={{ fontSize:10,padding:"2px 7px",borderRadius:10,background:"#fef2f2",color:"#991b1b",fontWeight:500 }}>เต็ม</span>}
                           {!full && activeAppts.length===0 && !isPast && <span style={{ fontSize:10,color:T.faint }}>ว่าง</span>}
                         </div>
                         <div style={{ height:5,borderRadius:10,background:"#e2e8f0",overflow:"hidden" }}>
@@ -1036,7 +671,6 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
                       onStartMove={()=>setMovingAppt(a)}
                       onUpdate={updateFn}
                       onDelete={deleteFn}
-                      userPin={user?.pin||""}
                       onBookCpap={src=>{
                         const exists=appointments.some(x=>x.hn===src.hn&&x.apptType==="cpap_trial"&&x.status!=="cancelled");
                         if(exists){ alert(`ผู้ป่วย ${src.name} มีนัดทดลอง CPAP อยู่แล้วในระบบ`); return; }
@@ -1071,7 +705,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
 
                 {/* Assign tech row — hide if blocked */}
                 {!block && (user.role!=="hospital") && (assigned.length>0||appts.length>0) && (
-                  <AssignRow key={key} dateKey={key} techs={techs} assigned={assigned} checked={checked} canEdit={user.role==="admin"} canCheckin={user.role==="admin"} onToggleAssign={(id)=>{ const h=activeAppts[0]?.hospId||allAppts[0]?.hospId||null; toggleAssign(key,id,h); }} onToggleCheckin={id=>toggleCheckin(key,id)} />
+                  <AssignRow key={key} dateKey={key} techs={techs} assigned={assigned} checked={checked} canEdit={user.role==="admin"} canCheckin={user.role==="admin"} onToggleAssign={id=>toggleAssign(key,id)} onToggleCheckin={id=>toggleCheckin(key,id)} />
                 )}
               </div>
             );
@@ -1220,7 +854,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
 // ── Add Appointment Inline ────────────────────────────────────────────────────
 function AddApptInline({ dateKey, hospitals, defaultHospId, isAdmin, isFull, onAdd }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name:"", hn:"", phone:"", hospId:defaultHospId||"", note:"", apptType:"sleep_test", sleepTestType:"full_night", paymentType:"", sleepMed:null });
+  const [form, setForm] = useState({ name:"", hn:"", phone:"", hospId:defaultHospId||"", note:"", apptType:"sleep_test", sleepTestType:"full_night", paymentType:"" });
   const [err,  setErr]  = useState("");
 
   const save = () => {
@@ -1228,11 +862,7 @@ function AddApptInline({ dateKey, hospitals, defaultHospId, isAdmin, isFull, onA
     if(!form.hn.trim())   { setErr("กรุณากรอก HN"); return; }
     if(!form.hospId)      { setErr("กรุณาเลือก รพ."); return; }
     if(isFull && !isAdmin) { setErr("ห้องเต็มแล้ว ไม่สามารถเพิ่มนัดได้ (เกิน capacity)"); return; }
-    if(isFull && isAdmin) {
-      const ok = window.confirm(`⚠️ วันนี้มีนัดเต็ม capacity แล้ว\nต้องการเพิ่มนัดเกิน capacity หรือไม่?`);
-      if(!ok) return;
-    }
-    onAdd({ id:"m"+Date.now(), ...form, name:form.name.trim(), hn:form.hn.trim(), phone:form.phone.trim(), date:dateKey, status:"active", apptType:form.apptType||"sleep_test", sleepTestType:form.apptType==="sleep_test"?(form.sleepTestType||"full_night"):"", paymentType:form.paymentType||"", journeyStatus:"scheduled", sleepMed:form.sleepMed, cancelReason:"", cancelledAt:null });
+    onAdd({ id:"m"+Date.now(), ...form, name:form.name.trim(), hn:form.hn.trim(), phone:form.phone.trim(), date:dateKey, status:"active", apptType:form.apptType||"sleep_test", sleepTestType:form.apptType==="sleep_test"?(form.sleepTestType||"full_night"):"", paymentType:form.paymentType||"", journeyStatus:"scheduled", cancelReason:"", cancelledAt:null });
     setForm({ name:"", hn:"", phone:"", hospId:defaultHospId||"", note:"", apptType:"sleep_test", sleepTestType:"full_night", paymentType:"" });
     setErr(""); setOpen(false);
   };
@@ -1352,25 +982,6 @@ function AddApptInline({ dateKey, hospitals, defaultHospId, isAdmin, isFull, onA
                     </div>
                   </div>
                 ))}
-              </div>
-              {/* ยานอนหลับ */}
-              <div style={{ marginTop:10 }}>
-                <div style={{ fontSize:11, fontWeight:600, color:T.navy, marginBottom:6, display:"flex", alignItems:"center", gap:5 }}>
-                  <i className="ti ti-pill" style={{ fontSize:12, color:"#854d0e" }}></i>
-                  ต้องการยานอนหลับ
-                </div>
-                <div style={{ display:"flex", gap:8 }}>
-                  {[["ใช่",true,"#fef9c3","#854d0e","#fde047"],["ไม่ใช่",false,"#f0fdf4","#166534","#86efac"],["ไม่ระบุ",null,"#f8fafc","#64748b","#e2e8f0"]].map(([lb,val,bg,col,border])=>(
-                    <div key={String(lb)} onClick={()=>setForm(f=>({...f,sleepMed:val}))}
-                      style={{ flex:1, padding:"9px 10px", borderRadius:9, cursor:"pointer", textAlign:"center",
-                        border:`1.5px solid ${form.sleepMed===val?border:"#e2e8f0"}`,
-                        background:form.sleepMed===val?bg:"white",
-                        color:form.sleepMed===val?col:T.muted,
-                        fontSize:12, fontWeight:form.sleepMed===val?700:400, transition:"all .12s" }}>
-                      {lb}
-                    </div>
-                  ))}
-                </div>
               </div>
             </div>
           )}
@@ -1505,8 +1116,6 @@ function calcDeadline(appt) {
 }
 
 // ── สถานะใบแจ้งหนี้ CPAP ─────────────────────────────────────────────────────
-const READING_FEES = { social_security:1500, civil_servant:1500, health_insurance:2000, self_pay:2000, state_enterprise:2000, direct_billing:2000, vip:2000 };
-
 const BILLING_STATUS = [
   { key:"pending", label:"ยังไม่วางบิล", color:T.amber, bg:"#fef9c3" },
   { key:"billed",  label:"วางบิลแล้ว",   color:"#1e40af", bg:"#dbeafe" },
@@ -1603,216 +1212,6 @@ function exportToExcel(appts, hospitals, techs, assignments, checkins, techRates
   exportToXLS(lines[0], lines.slice(1), `3n-data-${new Date().toISOString().slice(0,10)}`);
 }
 
-// ── CPAP Criteria Modal ──────────────────────────────────────────────────────
-function CpapCriteriaModal({ onClose }) {
-  const [section, setSection] = useState("eligibility");
-  const tabs = [
-    { id:"eligibility", label:"เงื่อนไขผู้ป่วย",   icon:"ti-user-check"           },
-    { id:"rates",       label:"อัตราการเบิกจ่าย", icon:"ti-currency-baht"        },
-    { id:"device",      label:"คุณสมบัติเครื่อง",  icon:"ti-device-heart-monitor" },
-    { id:"warranty",    label:"การรับประกัน",       icon:"ti-shield-check"         },
-  ];
-  return (
-    <div onClick={e=>{if(e.target===e.currentTarget)onClose();}}
-      style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(5,15,50,0.85)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,fontFamily:FONT}}>
-      <div style={{width:"100%",maxWidth:620,maxHeight:"92vh",background:"#ffffff",borderRadius:20,overflow:"hidden",display:"flex",flexDirection:"column",boxShadow:"0 40px 100px rgba(0,0,0,.55)"}}>
-
-        {/* Header */}
-        <div style={{padding:"16px 20px",background:"linear-gradient(135deg,#0c1445,#7c3aed)",flexShrink:0}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-            <div>
-              <div style={{fontSize:14,fontWeight:800,color:"white",display:"flex",alignItems:"center",gap:8}}>
-                <i className="ti ti-file-certificate" style={{fontSize:16}}></i>
-                หลักเกณฑ์การเบิกจ่าย CPAP — ประกันสังคม
-              </div>
-              <div style={{fontSize:10,color:"rgba(255,255,255,.6)",marginTop:2}}>
-                ประกาศคณะกรรมการการแพทย์ฯ ลงวันที่ ๑๖ มิถุนายน พ.ศ. ๒๕๖๙
-              </div>
-            </div>
-            <button onClick={onClose} style={{width:30,height:30,borderRadius:8,background:"rgba(255,255,255,.15)",border:"none",color:"white",cursor:"pointer",fontSize:18,display:"flex",alignItems:"center",justifyContent:"center"}}>×</button>
-          </div>
-          {/* Tabs */}
-          <div style={{display:"flex",gap:6}}>
-            {tabs.map(t=>(
-              <button key={t.id} onClick={()=>setSection(t.id)}
-                style={{padding:"6px 13px",fontSize:11,fontWeight:600,borderRadius:20,border:"none",cursor:"pointer",fontFamily:FONT,display:"flex",alignItems:"center",gap:5,
-                  background:section===t.id?"white":"rgba(255,255,255,.15)",
-                  color:section===t.id?"#7c3aed":"rgba(255,255,255,.8)"}}>
-                <i className={`ti ${t.icon}`} style={{fontSize:12}}></i>{t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Body */}
-        <div style={{flex:1,overflowY:"auto",minHeight:0,padding:"18px 20px",display:"flex",flexDirection:"column",gap:12}}>
-
-          {/* ── Tab 1: เงื่อนไขผู้ป่วย ── */}
-          {section==="eligibility" && (<>
-            <div style={{padding:"10px 14px",background:"#ede9fe",borderRadius:10,border:"0.5px solid #a78bfa",fontSize:12,color:"#5b21b6",lineHeight:1.7}}>
-              <i className="ti ti-info-circle" style={{marginRight:6,fontSize:13}}></i>
-              ผู้ป่วยต้องผ่าน <strong>เงื่อนไขข้อใดข้อหนึ่ง</strong> และผ่านการทดลองใช้เครื่อง PAP
-              เฉลี่ยอย่างน้อย <strong>4 ชม./คืน ≥ 1–2 สัปดาห์</strong> ในเครื่องแรก
-            </div>
-            {[
-              {no:"๑", color:"#7c3aed", bg:"#ede9fe", border:"#a78bfa",
-                title:"Severe OSA", badge:"AHI ≥ 30 ครั้ง/ชม.",
-                desc:"ระดับความรุนแรงมาก (AHI ≥ 30 ครั้ง/ชม.)"},
-              {no:"๒", color:"#dc2626", bg:"#fee2e2", border:"#fca5a5",
-                title:"Moderate OSA + โรคร่วม", badge:"AHI 15–29 ครั้ง/ชม.",
-                desc:"ระดับปานกลาง (AHI 15–29 ครั้ง/ชม.) ร่วมกับโรคใดโรคหนึ่ง:",
-                bullets:["Stroke / โรคสมองขาดเลือด","Myocardial infarction / กล้ามเนื้อหัวใจขาดเลือด","ภาวะหัวใจล้มเหลว","Refractory HT: SBP/DBP ≥ 140/90 mmHg ขณะรับยาลดความดันโลหิต ≥ 3 กลุ่ม"]},
-            ].map(item=>(
-              <div key={item.no} style={{padding:"12px 16px",background:item.bg,borderRadius:12,border:`1.5px solid ${item.border}`}}>
-                <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:6}}>
-                  <div style={{width:30,height:30,borderRadius:8,background:item.color,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                    <span style={{fontSize:13,fontWeight:800,color:"white"}}>{item.no}</span>
-                  </div>
-                  <div>
-                    <div style={{fontSize:13,fontWeight:700,color:item.color}}>{item.title}</div>
-                    <span style={{fontSize:10,padding:"1px 8px",borderRadius:20,background:item.color,color:"white",fontWeight:600}}>{item.badge}</span>
-                  </div>
-                </div>
-                <div style={{fontSize:12,color:item.color,lineHeight:1.7,opacity:.9}}>{item.desc}</div>
-                {item.bullets&&<ul style={{margin:"6px 0 0 4px",padding:"0 0 0 16px",fontSize:12,color:item.color,lineHeight:1.8,opacity:.85}}>{item.bullets.map((b,i)=><li key={i}>{b}</li>)}</ul>}
-              </div>
-            ))}
-            <div style={{padding:"10px 14px",background:"#f0f9ff",borderRadius:10,border:"0.5px solid #bae6fd",fontSize:11,color:"#0369a1",lineHeight:1.7}}>
-              <strong>เงื่อนไขการต่ออายุ:</strong> ใช้เครื่องเฉลี่ย ≥ 4 ชม./วัน ≥ 70% ของระยะเวลา
-              อย่างน้อย 3 เดือน พร้อมเอกสารยืนยัน (ข้อ ๒ ในตาราง)
-            </div>
-          </>)}
-
-          {/* ── Tab 2: อัตราการเบิกจ่าย ── */}
-          {section==="rates" && (<>
-            <div style={{padding:"10px 14px",background:"#f0fdf4",borderRadius:10,border:"0.5px solid #86efac",fontSize:12,color:"#166534",lineHeight:1.7,marginBottom:4}}>
-              <i className="ti ti-currency-baht" style={{marginRight:6,fontSize:13}}></i>
-              อัตราที่สำนักงานประกันสังคมกำหนด — สถานพยาบาลเบิกได้ไม่เกินอัตราต่อไปนี้
-            </div>
-            {[
-              {label:"PSG ชนิดที่ ๑", sub:"มีเจ้าหน้าที่เฝ้าติดตามขณะตรวจทั้งคืน", price:"7,000", color:"#1e40af", bg:"#dbeafe", border:"#93c5fd", icon:"ti-stethoscope"},
-              {label:"PSG ชนิดที่ ๒", sub:"การตรวจวัดเหมือนชนิดที่ ๑ เว้นแต่ไม่มีเจ้าหน้าที่เฝ้า", price:"6,000", color:"#7c3aed", bg:"#ede9fe", border:"#a78bfa", icon:"ti-stethoscope"},
-              {label:"เครื่อง PAP + อุปกรณ์เสริม (รหัส ๓๐๑๒)", sub:"ต่อชุด — ใช้ร่วมกับหน้ากากครอบจมูกหรือปาก", price:"20,000", color:"#059669", bg:"#d1fae5", border:"#6ee7b7", icon:"ti-device-heart-monitor"},
-              {label:"หน้ากากครอบจมูก/ปาก (รหัส ๓๐๑๓)", sub:"ต่อชิ้น (ครั้งที่ ๒ เป็นต้นไป) — ใช้อยู่ชำรุด/ใช้งานไม่ได้ ≤ 1 ชิ้น/ปี", price:"4,000", color:"#d97706", bg:"#fef9c3", border:"#fde047", icon:"ti-shield"},
-            ].map((r,i)=>(
-              <div key={i} style={{display:"flex",alignItems:"center",gap:14,padding:"13px 16px",background:r.bg,borderRadius:12,border:`1.5px solid ${r.border}`}}>
-                <div style={{width:38,height:38,borderRadius:10,background:r.color,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                  <i className={`ti ${r.icon}`} style={{fontSize:18,color:"white"}}></i>
-                </div>
-                <div style={{flex:1}}>
-                  <div style={{fontSize:13,fontWeight:700,color:r.color}}>{r.label}</div>
-                  <div style={{fontSize:11,color:r.color,opacity:.8,marginTop:2,lineHeight:1.5}}>{r.sub}</div>
-                </div>
-                <div style={{textAlign:"right",flexShrink:0}}>
-                  <div style={{fontSize:18,fontWeight:800,color:r.color}}>{r.price}</div>
-                  <div style={{fontSize:10,color:r.color,opacity:.7}}>บาท</div>
-                </div>
-              </div>
-            ))}
-            <div style={{padding:"10px 14px",background:"#fff7ed",borderRadius:10,border:"0.5px solid #fed7aa",fontSize:11,color:"#92400e",lineHeight:1.7}}>
-              <i className="ti ti-alert-triangle" style={{marginRight:6,fontSize:12}}></i>
-              <strong>หมายเหตุ:</strong> ค่ากรองอากาศ (Filter), กระดาษกรอง และแผ่นกรองฟองน้ำ
-              รวมอยู่ในค่าบริการของสถานพยาบาลแล้ว ไม่เบิกแยก
-            </div>
-          </>)}
-
-          {/* ── Tab 3: คุณสมบัติเครื่อง ── */}
-          {section==="device" && (<>
-            <div style={{fontSize:12,fontWeight:700,color:T.navy,marginBottom:4}}>คุณสมบัติเครื่องอัดอากาศแรงดันบวก (PAP)</div>
-            {[
-              "สถานพยาบาลต้องจัดหาเครื่องที่มีการรับประกันตัวเครื่อง ≥ 5 ปี",
-              "ต้องเป็นเครื่องที่ผ่านการรับรองคุณภาพมาตรฐานจากสำนักงาน อย.",
-              "เป็นเครื่องอัดอากาศแรงดันบวก ระดับแรงดัน 1 ระดับ (CPAP) หรือ 2 ระดับ (BiPAP) หรือแบบอัตโนมัติ (Auto)",
-              "สามารถคำนวณและออกบันทึกการใช้เครื่องขณะให้รักษาด้วยแรงดันบวกเป็นร้อยละของจำนวนวันที่ใช้เฉลี่ย ≥ 4 ชม./วัน ต่อเนื่อง ≥ 1 ปี",
-              "บริษัทที่จำหน่ายต้องมีระบบติดตามผลและให้ความรู้แก่ผู้ประกันตน (PAP Education)",
-            ].map((txt,i)=>(
-              <div key={i} style={{display:"flex",gap:10,padding:"9px 12px",background:"#f8fafc",borderRadius:9,border:"0.5px solid #e2e8f0"}}>
-                <div style={{width:22,height:22,borderRadius:6,background:"#7c3aed",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}>
-                  <span style={{fontSize:11,fontWeight:700,color:"white"}}>{i+1}</span>
-                </div>
-                <div style={{fontSize:12,color:T.ink,lineHeight:1.7}}>{txt}</div>
-              </div>
-            ))}
-            <div style={{fontSize:12,fontWeight:700,color:T.navy,marginTop:4,marginBottom:4}}>คุณสมบัติแพทย์ผู้สั่งใช้เครื่อง</div>
-            {["อายุรแพทย์/กุมารแพทย์โรคระบบการหายใจและภาวะวิกฤตฯ สาขาประสาทวิทยา",
-              "แพทย์ผู้เชี่ยวชาญโสต ศอ นาสิก อายุรแพทย์สาขาประสาทวิทยา","จิตแพทย์การนอนหลับ",
-            ].map((txt,i)=>(
-              <div key={i} style={{display:"flex",gap:10,padding:"8px 12px",background:"#faf5ff",borderRadius:9,border:"0.5px solid #ddd6fe"}}>
-                <i className="ti ti-stethoscope" style={{fontSize:14,color:"#7c3aed",flexShrink:0,marginTop:2}}></i>
-                <div style={{fontSize:12,color:"#5b21b6",lineHeight:1.6}}>{txt}</div>
-              </div>
-            ))}
-          </>)}
-
-        </div>
-
-          {/* ── Tab 4: การรับประกัน ── */}
-          {section==="warranty" && (<>
-            <div style={{padding:"10px 14px",background:"#f0fdf4",borderRadius:10,border:"0.5px solid #86efac",fontSize:12,color:"#166534",lineHeight:1.7}}>
-              <i className="ti ti-shield-check" style={{marginRight:6,fontSize:13}}></i>
-              <strong>บริษัท สามเอ็น จำกัด</strong> รับประกันตัวเครื่อง CPAP/BiPAP <strong>5 ปี</strong> ภายใต้เงื่อนไขต่อไปนี้
-            </div>
-            {[
-              {icon:"ti-check",color:"#059669",bg:"#d1fae5",border:"#6ee7b7",title:"ครอบคลุม",items:[
-                "ความบกพร่องจากกระบวนการผลิต หรือชิ้นส่วนภายในเครื่องผิดปกติ",
-                "เฉพาะตัวเครื่องอัดอากาศแรงดันบวก (ไม่รวม Humidifier, ท่อลม, หน้ากาก, filter)",
-                "การใช้งานเฉลี่ยไม่เกิน 12 ชม./วัน เพื่อรักษา OSA",
-              ]},
-              {icon:"ti-x",color:"#dc2626",bg:"#fee2e2",border:"#fca5a5",title:"ไม่ครอบคลุม",items:[
-                "การเสื่อมสภาพตามอายุการใช้งาน (เสียงลม, เสียงจากการหายใจ)",
-                "น้ำเข้าเครื่อง, ตกหล่น, แมลงหรือสิ่งแปลกปลอมเข้า",
-                "ใช้อุปกรณ์ไม่ได้มาตรฐานผู้ผลิต หรือใช้งานผิดวัตถุประสงค์",
-                "แกะ ดัดแปลง หรือซ่อมโดยผู้ไม่ได้รับอนุญาต",
-                "โอนสิทธิ์ให้บุคคลอื่น (การรับประกันเป็นสิทธิ์เฉพาะตัวผู้ป่วย)",
-                "เหตุสุดวิสัย: ไฟฟ้ากระชาก น้ำท่วม ฟ้าผ่า อัคคีภัย",
-              ]},
-              {icon:"ti-tool",color:"#d97706",bg:"#fef9c3",border:"#fde047",title:"เงื่อนไขสำคัญ",items:[
-                "ต้องนำเครื่องตรวจเช็ค/บำรุงรักษาอย่างน้อย ปีละ 1 ครั้ง (หากไม่ทำ → สิ้นสุดการรับประกัน)",
-                "ต้องติดตามผลการรักษากับสถานพยาบาลที่ใช้สิทธิ์ต่อเนื่อง",
-                "เครื่องต้องมีข้อมูลการใช้งาน (Usage Data) ที่ตรวจสอบได้",
-                "ผู้รับบริการต้องแสดงหลักฐานยืนยันตัวตนเมื่อนำเครื่องเข้ารับบริการ",
-              ]},
-            ].map((sec,i)=>(
-              <div key={i} style={{padding:"12px 14px",background:sec.bg,borderRadius:12,border:`1px solid ${sec.border}`}}>
-                <div style={{fontSize:12,fontWeight:700,color:sec.color,display:"flex",alignItems:"center",gap:6,marginBottom:8}}>
-                  <i className={`ti ${sec.icon}`} style={{fontSize:13}}></i>{sec.title}
-                </div>
-                <ul style={{margin:0,padding:"0 0 0 16px",fontSize:12,color:sec.color,lineHeight:1.9,opacity:.9}}>
-                  {sec.items.map((it,j)=><li key={j}>{it}</li>)}
-                </ul>
-              </div>
-            ))}
-            <div style={{padding:"10px 14px",background:"#f8fafc",borderRadius:10,border:"0.5px solid #e2e8f0",fontSize:11,color:"#64748b",lineHeight:1.7}}>
-              <i className="ti ti-info-circle" style={{marginRight:6,fontSize:12}}></i>
-              การรับประกันครอบคลุมเฉพาะการตรวจสอบ ซ่อม หรือเปลี่ยนชิ้นส่วน <strong>ไม่รวม</strong> ค่าเดินทาง ค่าขนส่ง ค่าเช่าเครื่องทดแทน หรือความเสียหายทางอ้อม
-            </div>
-          </>)}
-
-        {/* Footer */}
-        <div style={{padding:"11px 20px",borderTop:"0.5px solid #e2e8f0",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0,background:"#f8fafc"}}>
-          <span style={{fontSize:10,color:T.faint}}>ประกาศ ณ วันที่ ๑๖ มิถุนายน พ.ศ. ๒๕๖๙ • นายสุรเดช วลีอิทธิกุล</span>
-          <button onClick={onClose} style={{padding:"8px 20px",fontSize:13,fontWeight:700,borderRadius:10,background:"#7c3aed",color:"white",border:"none",cursor:"pointer",fontFamily:FONT}}>ปิด</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── CpapCriteriaBtn — ปุ่มเล็กๆ ใช้ซ้ำได้ทุกที่ ────────────────────────────
-function CpapCriteriaBtn({ style }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button onClick={()=>setOpen(true)}
-        style={{display:"flex",alignItems:"center",gap:5,padding:"5px 11px",fontSize:11,fontWeight:600,borderRadius:20,border:"1.5px solid #a78bfa",background:"#ede9fe",color:"#7c3aed",cursor:"pointer",fontFamily:FONT,whiteSpace:"nowrap",...style}}>
-        <i className="ti ti-file-certificate" style={{fontSize:12}}></i>
-        เงื่อนไข CPAP
-      </button>
-      {open && <CpapCriteriaModal onClose={()=>setOpen(false)} />}
-    </>
-  );
-}
-
 // ── Sleep Report Modal ────────────────────────────────────────────────────────
 const AHI_LEVELS = [
   { key:"normal",        label:"Normal",                        desc:"Less than 5 events per hour",                    color:"#059669", bg:"#d1fae5", range:"AHI < 5"   },
@@ -1848,7 +1247,8 @@ function SleepReportModal({ appt, hosp, hospitals=[], onClose, onSave }) {
   const [doctorName,      setDoctorName]       = useState(saved.doctorName      || "");
   const [reportDate,      setReportDate]        = useState(saved.reportDate      || new Date().toISOString().split("T")[0]);
 
-  // คำนวณค่าอ่านผลอัตโนมัติจากสิทธิ์การรักษา (ใช้ module-level READING_FEES)
+  // คำนวณค่าอ่านผลอัตโนมัติจากสิทธิ์การรักษา
+  const READING_FEES = { social_security:1500, civil_servant:1500, health_insurance:2000, self_pay:2000, state_enterprise:2000, direct_billing:2000, vip:2000 };
   const readingFee   = READING_FEES[appt.paymentType] || 1500;
   const [notes,           setNotes]            = useState(saved.notes           || "");
   const [pdfFileName,     setPdfFileName]      = useState(saved.pdfFileName     || "");
@@ -1902,14 +1302,13 @@ function SleepReportModal({ appt, hosp, hospitals=[], onClose, onSave }) {
         </div>
 
         {/* Body */}
-        <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:"18px 20px", display:"flex", flexDirection:"column", gap:18, background:"#ffffff" }}>
+        <div style={{ flex:1, overflowY:"auto", padding:"18px 20px", display:"flex", flexDirection:"column", gap:18, background:"#ffffff" }}>
 
           {/* AHI Level selector */}
           <div>
             <div style={{ fontSize:12, fontWeight:700, color:"#111827", marginBottom:10, display:"flex", alignItems:"center", gap:6 }}>
               <i className="ti ti-activity" style={{ fontSize:14, color:T.blue }}></i>
               AHI Level — ระดับความรุนแรง
-              <CpapCriteriaBtn style={{marginLeft:"auto"}} />
               {lvl && <span style={{ marginLeft:"auto", fontSize:11, padding:"2px 10px", borderRadius:10, background:lvl.color, color:"white", fontWeight:600 }}>เลือกแล้ว: {lvl.label}</span>}
             </div>
             <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
@@ -2105,7 +1504,6 @@ function NumInput({ value, onChange, unit }) {
 
 const JOURNEY_SLEEP = [
   { key:"scheduled",      label:"รอตรวจ",            icon:"ti-calendar-event", color:"#2563eb", bg:"#dbeafe" },
-  { key:"tested",         label:"ตรวจแล้ว",           icon:"ti-activity",       color:"#7c3aed", bg:"#ede9fe" },
   { key:"waiting_result", label:"รอแพทย์อ่านผล",     icon:"ti-clock",          color:"#d97706", bg:"#fef9c3" },
   { key:"result_ready",   label:"ผลออกแล้ว",          icon:"ti-file-check",     color:"#059669", bg:"#d1fae5" },
   { key:"consulted",      label:"ฟังผลแล้ว",           icon:"ti-check-circle",   color:"#166534", bg:"#dcfce7" },
@@ -2128,10 +1526,11 @@ function journeySteps(apptType) {
 }
 function currentStep(apptType, journeyStatus) {
   const steps = journeySteps(apptType);
+  if(apptType!=="cpap_trial" && journeyStatus==="tested") journeyStatus="waiting_result"; // สถานะเก่า "ตรวจแล้ว" → รอแพทย์อ่านผล
   return steps.find(s=>s.key===journeyStatus) || steps[0];
 }
 
-function JourneyBadge({ apptType, journeyStatus, sleepTestType, paymentType, sleepMed }) {
+function JourneyBadge({ apptType, journeyStatus, sleepTestType, paymentType }) {
   const step = currentStep(apptType||"sleep_test", journeyStatus||"scheduled");
   const tc2  = APPT_TYPE_COLOR[apptType||"sleep_test"];
   const pt   = PAYMENT_TYPES.find(p=>p.key===paymentType);
@@ -2144,18 +1543,6 @@ function JourneyBadge({ apptType, journeyStatus, sleepTestType, paymentType, sle
         <span style={{ fontSize:10, padding:"2px 8px", borderRadius:8, background:sleepTestType==="split_night"?"#ede9fe":"#dbeafe", color:sleepTestType==="split_night"?"#5b21b6":"#1e40af", fontWeight:600, flexShrink:0, display:"flex", alignItems:"center", gap:3 }}>
           <i className={`ti ${sleepTestType==="split_night"?"ti-moon-stars":"ti-moon"}`} style={{ fontSize:10 }}></i>
           {sleepTestType==="split_night"?"Split Night":"Full Night"}
-        </span>
-      )}
-      {sleepMed===true && (
-        <span style={{ fontSize:10, padding:"2px 8px", borderRadius:8, background:"#fef9c3", color:"#854d0e", fontWeight:600, flexShrink:0, display:"flex", alignItems:"center", gap:3 }}>
-          <i className="ti ti-pill" style={{ fontSize:10 }}></i>
-          ยานอนหลับ
-        </span>
-      )}
-      {sleepMed===false && (
-        <span style={{ fontSize:10, padding:"2px 8px", borderRadius:8, background:"#f0fdf4", color:"#166534", fontWeight:600, flexShrink:0, display:"flex", alignItems:"center", gap:3 }}>
-          <i className="ti ti-pill-off" style={{ fontSize:10 }}></i>
-          ไม่ใช้ยา
         </span>
       )}
       {pt && (
@@ -2275,7 +1662,6 @@ function CpapTrialTracker({ appt, onUpdate, isAdmin=false, salesList=[] }) {
       <div style={{ fontSize:11, fontWeight:700, color:"#5b21b6", marginBottom:10, ...R, gap:6 }}>
         <i className="ti ti-device-heart-monitor" style={{ fontSize:14 }}></i>
         บันทึกการทดลอง CPAP
-        <CpapCriteriaBtn style={{marginLeft:"auto"}} />
       </div>
 
       {/* Trial entries */}
@@ -2646,201 +2032,7 @@ function JourneyPanel({ appt, canEdit, onUpdate, isAdmin=false, isTech=false, sa
 // ── Appointment Card (edit + reschedule + cancel) ─────────────────────────────
 const CANCEL_REASONS = ["ผู้ป่วยติดธุระ","ผู้ป่วยไม่สบาย","ผู้ป่วยขอเลื่อน","รพ. ขอเลื่อน","อุปกรณ์ไม่พร้อม","อื่นๆ"];
 
-// ── DeletePinModal — ยืนยัน PIN ก่อนลบ ─────────────────────────────────────────
-function DeletePinModal({ name, userPin, onConfirm, onClose }) {
-  const [pin, setPin]       = useState("");
-  const [err, setErr]       = useState(false);
-  const [show, setShow]     = useState(false);
-  const needPin = userPin && userPin.length >= 4;
-
-  const confirm = () => {
-    if(needPin && pin !== userPin) { setErr(true); setPin(""); return; }
-    onConfirm();
-    onClose();
-  };
-
-  return (
-    <div onClick={e=>{if(e.target===e.currentTarget)onClose();}}
-      style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(5,15,50,0.75)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,fontFamily:FONT}}>
-      <div style={{width:"100%",maxWidth:380,background:"white",borderRadius:18,overflow:"hidden",boxShadow:"0 30px 80px rgba(0,0,0,.45)"}}>
-        {/* Header */}
-        <div style={{padding:"16px 20px",background:"linear-gradient(135deg,#7f1d1d,#dc2626)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-          <div style={{display:"flex",alignItems:"center",gap:10}}>
-            <div style={{width:36,height:36,borderRadius:10,background:"rgba(255,255,255,.2)",display:"flex",alignItems:"center",justifyContent:"center"}}>
-              <i className="ti ti-trash" style={{fontSize:18,color:"white"}}></i>
-            </div>
-            <div>
-              <div style={{fontSize:14,fontWeight:800,color:"white"}}>ลบนัดหมาย</div>
-              <div style={{fontSize:11,color:"rgba(255,255,255,.7)",marginTop:1}}>การดำเนินการนี้ไม่สามารถย้อนกลับได้</div>
-            </div>
-          </div>
-          <button onClick={onClose} style={{width:28,height:28,borderRadius:8,background:"rgba(255,255,255,.2)",border:"none",color:"white",cursor:"pointer",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center"}}>×</button>
-        </div>
-
-        <div style={{padding:"18px 20px",display:"flex",flexDirection:"column",gap:14}}>
-          {/* ชื่อผู้ป่วย */}
-          <div style={{padding:"12px 14px",background:"#fef2f2",borderRadius:10,border:"1px solid #fecaca"}}>
-            <div style={{fontSize:11,color:"#991b1b",fontWeight:600,marginBottom:3}}>กำลังจะลบ</div>
-            <div style={{fontSize:14,fontWeight:700,color:"#7f1d1d"}}>{name}</div>
-          </div>
-
-          {/* PIN input */}
-          {needPin ? (<>
-            <div>
-              <div style={{fontSize:12,fontWeight:600,color:"#374151",marginBottom:6,display:"flex",alignItems:"center",gap:6}}>
-                <i className="ti ti-lock" style={{fontSize:13,color:"#7c3aed"}}></i>
-                กรอก PIN เพื่อยืนยัน
-              </div>
-              <div style={{position:"relative"}}>
-                <input
-                  type={show?"text":"password"}
-                  value={pin}
-                  onChange={e=>{setPin(e.target.value.slice(0,20)); setErr(false);}}
-                  onKeyDown={e=>{ if(e.key==="Enter") confirm(); }}
-                  placeholder="กรอก PIN"
-                  autoFocus
-                  style={{width:"100%",padding:"11px 42px 11px 14px",fontSize:16,letterSpacing:4,border:`2px solid ${err?"#fca5a5":pin.length>0?"#7c3aed":"#e2e8f0"}`,borderRadius:10,outline:"none",fontFamily:"monospace",boxSizing:"border-box",background:err?"#fef2f2":"white",textAlign:"center"}}
-                />
-                <button onClick={()=>setShow(v=>!v)}
-                  style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:"#94a3b8",fontSize:16}}>
-                  <i className={`ti ${show?"ti-eye-off":"ti-eye"}`}></i>
-                </button>
-              </div>
-              {err && (
-                <div style={{marginTop:6,fontSize:12,color:"#dc2626",display:"flex",alignItems:"center",gap:5,padding:"6px 10px",background:"#fef2f2",borderRadius:8}}>
-                  <i className="ti ti-alert-triangle" style={{fontSize:12}}></i>
-                  PIN ไม่ถูกต้อง
-                </div>
-              )}
-            </div>
-          </>) : (
-            <div style={{padding:"10px 14px",background:"#fef9c3",borderRadius:10,border:"0.5px solid #fde047",fontSize:12,color:"#854d0e"}}>
-              <i className="ti ti-alert-triangle" style={{marginRight:6}}></i>
-              ยืนยันว่าต้องการลบนัดหมายนี้ออกจากระบบ
-            </div>
-          )}
-
-          {/* ปุ่ม */}
-          <div style={{display:"flex",gap:8}}>
-            <button onClick={onClose}
-              style={{flex:1,padding:"11px",borderRadius:10,border:"1px solid #e2e8f0",background:"white",color:"#64748b",cursor:"pointer",fontSize:13,fontWeight:600,fontFamily:FONT}}>
-              ยกเลิก
-            </button>
-            <button onClick={confirm}
-              style={{flex:2,padding:"11px",borderRadius:10,border:"none",background:(!needPin||(pin.length>=4))?"#dc2626":"#fca5a5",color:"white",cursor:(!needPin||(pin.length>=4))?"pointer":"not-allowed",fontSize:13,fontWeight:700,fontFamily:FONT,display:"flex",alignItems:"center",justifyContent:"center",gap:7}}>
-              <i className="ti ti-trash" style={{fontSize:14}}></i>
-              ยืนยันลบ
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── HospActionModal — เลื่อนนัด / ยกเลิก สำหรับ รพ. ────────────────────────────
-function HospActionModal({ appt, onClose, onReschedule, onCancel }) {
-  const [mode, setMode]       = useState(null);
-  const [newDate, setNewDate] = useState(appt.date||"");
-  const [reason, setReason]   = useState("");
-
-  const submitReschedule = () => {
-    if(!newDate) return;
-    onReschedule(newDate, reason.trim());
-    onClose();
-  };
-  const submitCancel = () => {
-    onCancel(reason.trim());
-    onClose();
-  };
-
-  return (
-    <div onClick={e=>{if(e.target===e.currentTarget)onClose();}}
-      style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(5,15,50,0.7)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,fontFamily:FONT}}>
-      <div style={{width:"100%",maxWidth:420,background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 30px 80px rgba(0,0,0,.45)"}}>
-        <div style={{padding:"16px 20px",borderBottom:"0.5px solid #e2e8f0",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-          <div>
-            <div style={{fontSize:14,fontWeight:700,color:"#0f172a"}}>{appt.name}</div>
-            <div style={{fontSize:11,color:"#64748b",marginTop:2}}>HN {appt.hn} · นัด {appt.date?.split("-").reverse().join("/")||"-"}</div>
-          </div>
-          <button onClick={onClose} style={{width:28,height:28,borderRadius:8,background:"#f1f5f9",border:"none",cursor:"pointer",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center",color:"#64748b"}}>×</button>
-        </div>
-        <div style={{padding:"16px 20px",display:"flex",flexDirection:"column",gap:12}}>
-          {!mode && (<>
-            <div style={{fontSize:12,color:"#64748b",marginBottom:4}}>ต้องการดำเนินการอะไร?</div>
-            <button onClick={()=>setMode("reschedule")}
-              style={{display:"flex",alignItems:"center",gap:12,padding:"14px 16px",borderRadius:12,border:"1.5px solid #bfdbfe",background:"#eff6ff",cursor:"pointer",fontFamily:FONT,textAlign:"left",width:"100%"}}>
-              <div style={{width:36,height:36,borderRadius:10,background:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                <i className="ti ti-calendar-event" style={{fontSize:18,color:"white"}}></i>
-              </div>
-              <div>
-                <div style={{fontSize:13,fontWeight:700,color:"#1d4ed8"}}>เลื่อนนัดหมาย</div>
-                <div style={{fontSize:11,color:"#3b82f6",marginTop:2}}>เลือกวันใหม่พร้อมระบุเหตุผล</div>
-              </div>
-            </button>
-            <button onClick={()=>setMode("cancel")}
-              style={{display:"flex",alignItems:"center",gap:12,padding:"14px 16px",borderRadius:12,border:"1.5px solid #fecaca",background:"#fef2f2",cursor:"pointer",fontFamily:FONT,textAlign:"left",width:"100%"}}>
-              <div style={{width:36,height:36,borderRadius:10,background:"#dc2626",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                <i className="ti ti-calendar-x" style={{fontSize:18,color:"white"}}></i>
-              </div>
-              <div>
-                <div style={{fontSize:13,fontWeight:700,color:"#dc2626"}}>ยกเลิกนัดหมาย</div>
-                <div style={{fontSize:11,color:"#ef4444",marginTop:2}}>ระบุเหตุผลการยกเลิก</div>
-              </div>
-            </button>
-          </>)}
-          {mode==="reschedule" && (<>
-            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:2}}>
-              <button onClick={()=>setMode(null)} style={{background:"none",border:"none",cursor:"pointer",color:"#64748b",fontSize:18,padding:0,lineHeight:1}}>‹</button>
-              <span style={{fontSize:13,fontWeight:700,color:"#1d4ed8"}}>เลื่อนนัดหมาย</span>
-            </div>
-            <div>
-              <div style={{fontSize:11,fontWeight:600,color:"#374151",marginBottom:5}}>วันนัดใหม่ <span style={{color:"#dc2626"}}>*</span></div>
-              <input type="date" value={newDate} onChange={e=>setNewDate(e.target.value)} min={new Date().toISOString().split("T")[0]}
-                style={{width:"100%",padding:"9px 12px",borderRadius:9,border:"1px solid #d1d5db",fontSize:13,fontFamily:FONT,boxSizing:"border-box",outline:"none"}}/>
-            </div>
-            <div>
-              <div style={{fontSize:11,fontWeight:600,color:"#374151",marginBottom:5}}>เหตุผลการเลื่อนนัด</div>
-              <textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder="เช่น ผู้ป่วยติดธุระ, รพ.ขอเลื่อน, ห้องเต็ม..."
-                style={{width:"100%",minHeight:75,padding:"9px 12px",borderRadius:9,border:"1px solid #d1d5db",fontSize:12,fontFamily:FONT,resize:"vertical",boxSizing:"border-box",outline:"none"}}/>
-            </div>
-            <div style={{display:"flex",gap:8}}>
-              <button onClick={onClose} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid #d1d5db",background:"white",color:"#64748b",cursor:"pointer",fontSize:13,fontFamily:FONT}}>ยกเลิก</button>
-              <button onClick={submitReschedule} disabled={!newDate}
-                style={{flex:2,padding:"10px",borderRadius:10,border:"none",background:newDate?"#2563eb":"#93c5fd",color:"white",cursor:newDate?"pointer":"not-allowed",fontSize:13,fontWeight:700,fontFamily:FONT}}>
-                <i className="ti ti-calendar-check" style={{marginRight:6,fontSize:13}}></i>ยืนยันเลื่อนนัด
-              </button>
-            </div>
-          </>)}
-          {mode==="cancel" && (<>
-            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:2}}>
-              <button onClick={()=>setMode(null)} style={{background:"none",border:"none",cursor:"pointer",color:"#64748b",fontSize:18,padding:0,lineHeight:1}}>‹</button>
-              <span style={{fontSize:13,fontWeight:700,color:"#dc2626"}}>ยกเลิกนัดหมาย</span>
-            </div>
-            <div style={{padding:"10px 14px",background:"#fef9c3",borderRadius:10,border:"0.5px solid #fde047",fontSize:12,color:"#854d0e"}}>
-              <i className="ti ti-alert-triangle" style={{marginRight:6}}></i>
-              นัดหมายของ <strong>{appt.name}</strong> จะถูกยกเลิก กรุณาระบุเหตุผล
-            </div>
-            <div>
-              <div style={{fontSize:11,fontWeight:600,color:"#374151",marginBottom:5}}>เหตุผลการยกเลิก <span style={{color:"#dc2626"}}>*</span></div>
-              <textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder="เช่น ผู้ป่วยไม่สะดวก, อาการดีขึ้น, เปลี่ยนแผนการรักษา..."
-                style={{width:"100%",minHeight:75,padding:"9px 12px",borderRadius:9,border:"1px solid #fca5a5",fontSize:12,fontFamily:FONT,resize:"vertical",boxSizing:"border-box",outline:"none"}}/>
-            </div>
-            <div style={{display:"flex",gap:8}}>
-              <button onClick={onClose} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid #d1d5db",background:"white",color:"#64748b",cursor:"pointer",fontSize:13,fontFamily:FONT}}>ไม่ยกเลิก</button>
-              <button onClick={submitCancel} disabled={!reason.trim()}
-                style={{flex:2,padding:"10px",borderRadius:10,border:"none",background:reason.trim()?"#dc2626":"#fca5a5",color:"white",cursor:reason.trim()?"pointer":"not-allowed",fontSize:13,fontWeight:700,fontFamily:FONT}}>
-                <i className="ti ti-calendar-x" style={{marginRight:6,fontSize:13}}></i>ยืนยันยกเลิกนัด
-              </button>
-            </div>
-          </>)}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech=false, movingAppt, isCancelled, onStartMove, onUpdate, onDelete, onBookCpap, salesList=[], isDuplicate=false, hasCpapBooked=false, allAppts=[], userPin="" }) {
+function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech=false, movingAppt, isCancelled, onStartMove, onUpdate, onDelete, onBookCpap, salesList=[], isDuplicate=false, hasCpapBooked=false, allAppts=[] }) {
   const [mode, setMode]               = useState(null);
   const [showReport, setShowReport]   = useState(false);
   const [form, setForm]               = useState({ name:a.name, phone:a.phone, hn:a.hn, hospId:a.hospId, note:a.note||"", paymentType:a.paymentType||"" });
@@ -2849,8 +2041,6 @@ function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech
   const [reschedNote, setReschedNote] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [customReason, setCustomReason] = useState("");
-  const [hospAction, setHospAction]     = useState(false);
-  const [showDelete,  setShowDelete]    = useState(false);
 
   const openAction = (e) => { e.stopPropagation(); setMode(mode==="action"?null:"action"); setActionTab("reschedule"); setReschedDate(""); setReschedNote(""); setCancelReason(""); setCustomReason(""); };
   const saveEdit = () => { onUpdate({ ...form }); setMode(null); };
@@ -2876,17 +2066,8 @@ function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech
   const isRescheduled = a.status==="rescheduled";
   const apptType = a.apptType || "sleep_test";
 
-  const handleHospReschedule = (newDate, reason) => {
-    onUpdate({ date:newDate, rescheduleReason:reason||"เลื่อนนัดโดย รพ.", rescheduledAt:new Date().toISOString(), rescheduledBy:"hospital", status:"active" });
-  };
-  const handleHospCancel = (reason) => {
-    onUpdate({ status:"cancelled", cancelReason:reason||"ยกเลิกโดย รพ.", cancelledAt:new Date().toISOString() });
-  };
-
   return (
     <>
-    {hospAction && <HospActionModal appt={a} onClose={()=>setHospAction(false)} onReschedule={handleHospReschedule} onCancel={handleHospCancel} />}
-    {showDelete && <DeletePinModal name={a.name} userPin={userPin} onConfirm={onDelete} onClose={()=>setShowDelete(false)} />}
     {showReport && (
       <SleepReportModal
         appt={a} hosp={h} hospitals={hospitals}
@@ -2911,7 +2092,7 @@ function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech
           </div>
           <div style={{ fontSize:12, color:T.faint, marginBottom:5 }}>HN {a.hn} · {a.phone}</div>
           {/* Journey badge */}
-          {!isCancelled && <JourneyBadge apptType={apptType} journeyStatus={a.journeyStatus||"scheduled"} sleepTestType={a.sleepTestType} paymentType={a.paymentType} sleepMed={a.sleepMed} />}
+          {!isCancelled && <JourneyBadge apptType={apptType} journeyStatus={a.journeyStatus||"scheduled"} sleepTestType={a.sleepTestType} paymentType={a.paymentType} />}
           {/* Deadline warning */}
           {!isCancelled && (() => {
             const dl = calcDeadline(a);
@@ -2934,13 +2115,6 @@ function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech
             <div style={{ ...R, gap:5, marginTop:4 }}>
               {!isCancelled && (
                 <>
-                  {isAdmin && (
-                    <button onClick={e=>{e.stopPropagation();onStartMove();}}
-                      style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:`0.5px solid ${T.line}`,borderRadius:8,background:T.card,color:T.muted,cursor:"pointer",display:"flex",alignItems:"center",gap:4 }}
-                      title="ย้ายวัน">
-                      <i className="ti ti-arrows-move" style={{ fontSize:12 }}></i>ย้ายวัน
-                    </button>
-                  )}
                   {canEdit && (
                     <button onClick={e=>{e.stopPropagation();setMode(mode==="edit"?null:"edit");setForm({name:a.name,phone:a.phone,hn:a.hn,hospId:a.hospId,note:a.note||"",paymentType:a.paymentType||""});}}
                       style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:`0.5px solid ${mode==="edit"?"#3b82f6":T.line}`,borderRadius:8,background:mode==="edit"?T.blueL:T.card,color:mode==="edit"?T.blue:T.muted,cursor:"pointer",display:"flex",alignItems:"center",gap:4 }}>
@@ -2960,28 +2134,25 @@ function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech
                           <i className="ti ti-refresh" style={{ fontSize:12 }}></i>คืนสถานะ
                         </button>
                       )}
-                      <button onClick={()=>setShowDelete(true)}
+                      <button onClick={()=>{ if(window.confirm(`ลบ "${a.name}" ออกจากระบบ?`)) onDelete(); }}
                         style={{ padding:"5px 10px",fontSize:11,fontWeight:600,borderRadius:8,border:"0.5px solid #fecaca",background:"#fef2f2",color:T.red,cursor:"pointer",display:"flex",alignItems:"center",gap:4 }}>
-                        <i className="ti ti-trash" style={{ fontSize:12 }}></i>ลบถาวร
+                        <i className="ti ti-trash" style={{ fontSize:12 }}></i>ลบ
                       </button>
                     </div>
                   )
                   : (
-                    <div style={{display:"flex",gap:5}}>
-                      {/* ปุ่มเลื่อนนัด — รพ. และ Admin */}
-                      {!isAdmin && (
-                        <button onClick={e=>{e.stopPropagation();setHospAction(true);}}
-                          style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:`0.5px solid #bfdbfe`,borderRadius:8,background:T.card,color:"#1d4ed8",cursor:"pointer",display:"flex",alignItems:"center",gap:4 }}>
-                          <i className="ti ti-calendar-event" style={{ fontSize:12 }}></i>เลื่อน/ยกเลิก
-                        </button>
-                      )}
-                      {isAdmin && (
-                        <button onClick={e=>{e.stopPropagation();openAction(e);}}
-                          style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:`0.5px solid #fecaca`,borderRadius:8,background:mode==="action"?"#fef2f2":T.card,color:T.red,cursor:"pointer",display:"flex",alignItems:"center",gap:4 }}>
-                          <i className="ti ti-calendar-x" style={{ fontSize:12 }}></i>ยกเลิก
-                        </button>
-                      )}
-                    </div>
+                    <button onClick={e=>{e.stopPropagation();
+                      if(isAdmin){
+                        openAction(e);
+                      } else {
+                        if(window.confirm(`ยกเลิกนัด "${a.name}"?`)){
+                          onUpdate({ status:"cancelled", cancelReason:"ยกเลิกโดย รพ.", cancelledAt:new Date().toISOString() });
+                        }
+                      }
+                    }}
+                      style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:`0.5px solid #fecaca`,borderRadius:8,background:mode==="action"?"#fef2f2":T.card,color:T.red,cursor:"pointer",display:"flex",alignItems:"center",gap:4 }}>
+                      <i className="ti ti-calendar-x" style={{ fontSize:12 }}></i>ยกเลิก
+                    </button>
                   )
               )}
             </div>
@@ -3052,7 +2223,7 @@ function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech
           <div style={{ ...R,gap:7,marginTop:2 }}>
             <Btn variant="primary" small onClick={saveEdit}><i className="ti ti-check" style={{ fontSize:12 }}></i> บันทึก</Btn>
             <Btn variant="outline" small onClick={()=>setMode(null)}>ยกเลิก</Btn>
-            {isAdmin && <Btn variant="danger" small style={{ marginLeft:"auto" }} onClick={()=>setShowDelete(true)}><i className="ti ti-trash" style={{ fontSize:12 }}></i> ลบ</Btn>}
+            {isAdmin && <Btn variant="danger" small style={{ marginLeft:"auto" }} onClick={()=>{ if(window.confirm("ลบนัดหมายนี้?")) onDelete(); }}><i className="ti ti-trash" style={{ fontSize:12 }}></i> ลบ</Btn>}
           </div>
         </div>
       )}
@@ -3159,19 +2330,17 @@ function AssignRow({ dateKey,techs,assigned,checked,canEdit,canCheckin,onToggleA
 function parseLineText(text, defaultHospId) {
   const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>0);
 
-  // isPhone: เบอร์โทร 08/06/09 ขึ้นต้น 9-11 หลัก — ต้องตรวจก่อน isBlockStart
-  const isPhone   = l => /^0[6-9]\d{7,9}$/.test(l.replace(/[-\s]/g,""));
-  // isBlockStart: bare HN digits — ยกเว้น phone number
-  const isBlockStart = l => !isPhone(l) && (/^\d{6,12}$/.test(l) || /^\d[-\/]\d{2,3}[-\/]\d+/.test(l));
-  // isHNField: ทุก format สำหรับ extract — ยกเว้น phone
-  const isHNField = l => !isPhone(l) && (isBlockStart(l) || /^(hn|HN)\s*[:\-\s]\s*[\d\-]+/i.test(l));
+  // isBlockStart: bare HN digits เท่านั้น (ไม่ใช่ "HN: xxx")
+  const isBlockStart = l => /^\d{6,12}$/.test(l) || /^\d[-\/]\d{2,3}[-\/]\d+/.test(l);
+  // isHNField: ทุก format สำหรับ extract
+  const isHNField = l => isBlockStart(l) || /^(hn|HN)\s*[:\-\s]\s*[\d\-]+/i.test(l);
   // isNameStart: ชื่อนำ
   const isNameStart = l => /^(น\.ส\.|นส\.|นางสาว|นาย|นาง|คุณ|ด\.ญ\.|ดญ\.|เด็กหญิง|ด\.ช\.|ดช\.|เด็กชาย|mr\.|ms\.|mrs\.|miss\.|dr\.)/i.test(l);
 
   const blocks = [];
   let cur = [], curHasName = false;
   lines.forEach(l => {
-    // ตัด block ใหม่เมื่อ: พบ bare HN (ไม่ใช่ phone) หรือ พบชื่อใหม่หลังจากมีชื่อแล้ว
+    // ตัด block ใหม่เมื่อ: พบ bare HN (เสมอ) หรือ พบชื่อใหม่หลังจากมีชื่อแล้ว
     const brk = (isBlockStart(l) && cur.length>0) || (isNameStart(l) && curHasName && cur.length>0);
     if(brk) { blocks.push([...cur]); cur=[]; curHasName=false; }
     if(isNameStart(l)) curHasName=true;
@@ -3210,16 +2379,9 @@ function parseLineText(text, defaultHospId) {
         } else {
           const dm = l.match(/(\d{1,2})[-\/.](\d{1,2})(?:[-\/.](\d{2,4}))?/);
           if(dm) {
-            // ถ้า dm[1]>12 แสดงว่าเป็นวัน (ไม่ใช่เดือน) format = d/m/y
-            // ถ้า dm[2]>12 แสดงว่า dm[1] ต้องเป็นเดือน format = m/d/y → swap
-            let d=parseInt(dm[1]), mo=parseInt(dm[2]);
-            if(d>12 && mo<=12) { /* d/m/y — ถูกแล้ว */ }
-            else if(mo>12 && d<=12) { [d,mo]=[mo,d]; } // swap m/d → d/m
-            // else ambiguous — ใช้ d/m/y ตามปกติ
+            const d=parseInt(dm[1]), mo=parseInt(dm[2]);
             let yr=dm[3]?parseInt(dm[3]):new Date().getFullYear()+543;
-            // ปี 2 หลัก: ถ้า < 100 บวก 2500 (พ.ศ.) แล้วแปลง
-            if(yr<100) yr += (yr>=43 ? 2500 : 2600);
-            if(yr>2400) yr-=543;
+            if(yr<100) yr+=2500; if(yr>2400) yr-=543;
             if(yr<2000||yr>2100) yr=new Date().getFullYear();
             date=`${yr}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
           }
@@ -3239,7 +2401,7 @@ function parseLineText(text, defaultHospId) {
     const phoneValid  = phoneDigits.length===10;
 
     results.push({
-      id: `p${Date.now()}_${bi}_${Math.random().toString(36).slice(2,7)}`,
+      id: `p${Date.now()}_${bi}`,
       hn:         hn||"—",
       name:       name||"ไม่ระบุชื่อ",
       phone:      phoneValid ? phoneDigits : phone,
@@ -3257,21 +2419,17 @@ function parseLineText(text, defaultHospId) {
 
 // ── Paste View ────────────────────────────────────────────────────────────────
 function PasteView({ user, hospitals, setAppointments }) {
-  const textareaRef = useRef(null);
   const [text,    setText]   = useState("");
   const [parsed,  setParsed] = useState([]);
+  const [loading, setLoading]= useState(false);
   const [saved,   setSaved]  = useState(false);
   const [error,   setError]  = useState("");
 
-  // อ่านค่าจาก ref โดยตรงเพื่อป้องกัน controlled-input bug
-  const getTextValue = () => textareaRef.current?.value ?? text;
-
   const parse = () => {
-    const val = getTextValue().trim();
-    if(!val) return;
-    setError(""); setParsed([]);
+    if(!text.trim()) return;
+    setError(""); setParsed([]); setLoading(true);
     try {
-      const results = parseLineText(val, user.hospId||hospitals[0]?.id);
+      const results = parseLineText(text.trim(), user.hospId||hospitals[0]?.id);
       if(!results||results.length===0) {
         setError("ไม่พบข้อมูล — ตรวจสอบว่าข้อความมีรหัส HN (เลข) ชื่อ และโทรศัพท์");
       } else {
@@ -3279,13 +2437,15 @@ function PasteView({ user, hospitals, setAppointments }) {
       }
     } catch(e) {
       setError("เกิดข้อผิดพลาด: " + e.message);
+    } finally {
+      setLoading(false);
     }
   };
 
   const save = () => {
     setAppointments(p=>[...p,...parsed]);
     setSaved(true);
-    setTimeout(()=>{ setSaved(false); setParsed([]); setText(""); if(textareaRef.current) textareaRef.current.value=""; }, 2000);
+    setTimeout(()=>{ setSaved(false); setParsed([]); setText(""); }, 2000);
   };
 
   const updateParsed = (id, upd) => setParsed(p=>p.map(x=>x.id===id?{...x,...upd}:x));
@@ -3296,7 +2456,7 @@ function PasteView({ user, hospitals, setAppointments }) {
   };
 
   return (
-    <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:20, display:"flex", flexDirection:"column", gap:16 }}>
+    <div style={{ flex:1, overflowY:"auto", padding:20, display:"flex", flexDirection:"column", gap:16 }}>
       <div style={{ background:T.card, border:`0.5px solid ${T.line}`, borderRadius:16, padding:18 }}>
 
         <div style={{ display:"flex", gap:10, marginBottom:14 }}>
@@ -3357,17 +2517,16 @@ function PasteView({ user, hospitals, setAppointments }) {
 
         {/* Textarea */}
         <textarea
-          ref={textareaRef}
-          defaultValue={text}
+          value={text}
           onChange={e=>setText(e.target.value)}
           placeholder={"วางข้อความจาก Line ที่นี่...\n\nตัวอย่าง:\n12349999\nน.ส.มีนา มืนม\nโทร0812345000\nจองวันที่1/7/69\nโรค DM, HT"}
-          style={{ width:"100%", minHeight:140, height:140, display:"block", padding:"11px 13px", fontSize:12, fontFamily:"monospace", border:`1px solid ${T.line}`, borderRadius:10, background:"white", color:T.ink, resize:"vertical", outline:"none", lineHeight:1.9, boxSizing:"border-box" }}
+          style={{ width:"100%", height:140, padding:"11px 13px", fontSize:12, fontFamily:"monospace", border:`1px solid ${T.line}`, borderRadius:10, background:"white", color:T.ink, resize:"vertical", outline:"none", lineHeight:1.9, boxSizing:"border-box" }}
         />
 
         <div style={{ marginTop:11 }}>
-          <Btn variant="primary" onClick={parse}>
-            <i className="ti ti-file-search" style={{ fontSize:14 }}></i>
-            แปลงข้อความ
+          <Btn variant="primary" onClick={parse} disabled={!text.trim()||loading}>
+            <i className={`ti ${loading?"ti-loader ti-spin":"ti-file-search"}`} style={{ fontSize:14 }}></i>
+            {loading?"กำลังแปลง...":"แปลงข้อความ"}
           </Btn>
         </div>
 
@@ -3477,8 +2636,6 @@ function PasteView({ user, hospitals, setAppointments }) {
 function ManageHospitals({ hospitals,setHospitals }) {
   const [adding,setAdding] = useState(false);
   const [editPriceId, setEditPriceId] = useState(null);
-  const [editPinId,   setEditPinId]   = useState(null);
-  const [pinVal,      setPinVal]       = useState("");
   const [priceVal, setPriceVal] = useState(5800);
   const [form,setForm] = useState({ name:"",short:"",city:"",type:"private_ins",cap:2,psgPrice:5800,cpapOnly:false });
   const setF = upd => setForm(f=>({...f,...upd}));
@@ -3735,15 +2892,7 @@ function ManageHospitals({ hospitals,setHospitals }) {
                     <i className="ti ti-building-hospital" style={{ fontSize:16,color:c.text }}></i>
                   </div>
                   <div style={{ flex:1 }}>
-                    <div style={{ fontSize:13,fontWeight:600,color:T.ink,display:"flex",alignItems:"center",gap:8 }}>
-                      {h.name}
-                      {h.pin
-                        ? <span style={{ fontSize:10,fontWeight:700,color:"#7c3aed",background:"#ede9fe",padding:"2px 8px",borderRadius:6,display:"flex",alignItems:"center",gap:3 }}>
-                            <i className="ti ti-lock" style={{fontSize:10}}></i>PIN ✓
-                          </span>
-                        : <span style={{ fontSize:10,color:"#94a3b8",background:"#f1f5f9",padding:"2px 8px",borderRadius:6 }}>ไม่มี PIN</span>
-                      }
-                    </div>
+                    <div style={{ fontSize:13,fontWeight:600,color:T.ink }}>{h.name}</div>
                     <div style={{ fontSize:11,color:T.faint,display:"flex",alignItems:"center",gap:8 }}>
                       {h.city&&`${h.city} · `}{HOSP_TYPE_LABEL[h.type]} · cap {h.cap}/วัน
                       {h.contractEnd && (()=>{ const st=contractStatus(h); return st?<span style={{ fontSize:10,fontWeight:700,color:st.color,background:st.bg,padding:"1px 7px",borderRadius:6 }}>{st.label}</span>:null; })()}
@@ -3776,49 +2925,6 @@ function ManageHospitals({ hospitals,setHospitals }) {
                     </div>
                     <Btn variant="primary" small onClick={()=>savePrice(h.id)}><i className="ti ti-check" style={{ fontSize:12 }}></i> บันทึก</Btn>
                     <Btn variant="outline" small onClick={()=>setEditPriceId(null)}>ยกเลิก</Btn>
-                  </div>
-                )}
-                {/* PIN button row — แยกออกมาให้เห็นชัด */}
-                <div style={{ padding:"8px 14px",borderTop:"0.5px solid #f1f5f9",display:"flex",alignItems:"center",gap:8,background:"#fafbff" }}>
-                  <i className="ti ti-lock" style={{ fontSize:12,color:"#7c3aed" }}></i>
-                  <span style={{ fontSize:11,color:"#64748b",flex:1 }}>
-                    PIN Login:{" "}
-                    <strong style={{ color:"#7c3aed" }}>{h.pin ? "●".repeat(h.pin.length)+" (ตั้งแล้ว)" : "ยังไม่ตั้ง — รพ. เข้าได้เลยโดยไม่ต้อง PIN"}</strong>
-                  </span>
-                  <button onClick={()=>{ setEditPinId(editPinId===h.id?null:h.id); setPinVal(h.pin||""); setEditPriceId(null); }}
-                    style={{ padding:"5px 14px",fontSize:11,fontWeight:700,border:`1.5px solid ${editPinId===h.id?"#7c3aed":"#a78bfa"}`,borderRadius:8,background:editPinId===h.id?"#7c3aed":"#ede9fe",color:editPinId===h.id?"white":"#7c3aed",cursor:"pointer",display:"flex",alignItems:"center",gap:5,fontFamily:FONT }}>
-                    <i className="ti ti-lock" style={{fontSize:12}}></i>
-                    {h.pin ? "เปลี่ยน PIN" : "ตั้ง PIN"}
-                  </button>
-                  {h.pin && (
-                    <button onClick={()=>{ setHospitals(p=>p.map(x=>x.id===h.id?{...x,pin:""}:x)); }}
-                      style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:"1px solid #fecaca",borderRadius:8,background:"white",color:"#dc2626",cursor:"pointer",display:"flex",alignItems:"center",gap:4,fontFamily:FONT }}>
-                      <i className="ti ti-lock-open" style={{fontSize:12}}></i>ลบ PIN
-                    </button>
-                  )}
-                </div>
-                {editPinId===h.id && (
-                  <div style={{ padding:"12px 14px",borderTop:"0.5px solid #ddd6fe",background:"#faf5ff",...R,gap:10,alignItems:"flex-end" }}>
-                    <div style={{ flex:1 }}>
-                      <div style={{ fontSize:11,fontWeight:600,color:"#7c3aed",marginBottom:5 }}>
-                        PIN เข้าสู่ระบบ (4-6 หลัก) — เว้นว่าง = ไม่ต้อง PIN
-                      </div>
-                      <input
-                        type="text" inputMode="numeric" maxLength={6}
-                        value={pinVal}
-                        onChange={e=>setPinVal(e.target.value.replace(/\D/g,"").slice(0,6))}
-                        placeholder="เช่น 1234"
-                        style={{ width:"100%",padding:"9px 12px",fontSize:22,fontWeight:700,letterSpacing:10,border:"1.5px solid #a78bfa",borderRadius:9,outline:"none",background:"white",color:"#7c3aed",fontFamily:"monospace",boxSizing:"border-box",textAlign:"center" }}
-                      />
-                    </div>
-                    <Btn variant="purple" small onClick={()=>{
-                      if(pinVal && pinVal.length<4) return;
-                      setHospitals(p=>p.map(x=>x.id===h.id?{...x,pin:pinVal}:x));
-                      setEditPinId(null);
-                    }}>
-                      <i className="ti ti-check" style={{ fontSize:12 }}></i> บันทึก PIN
-                    </Btn>
-                    <Btn variant="outline" small onClick={()=>setEditPinId(null)}>ยกเลิก</Btn>
                   </div>
                 )}
               </div>
@@ -3914,7 +3020,7 @@ function ManageSales({ salesList=[], setSalesList }) {
   };
 
   return (
-    <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:"18px 16px" }}>
+    <div style={{ flex:1, overflowY:"auto", padding:"18px 16px" }}>
       {/* Divider */}
       <div style={{ borderTop:`1px solid ${T.line}`, paddingTop:18, marginBottom:14 }}>
         <div style={{ ...R, justifyContent:"space-between", marginBottom:14 }}>
@@ -3982,87 +3088,18 @@ function ManageSales({ salesList=[], setSalesList }) {
 }
 
 // ── Manage Techs ─────────────────────────────────────────────────────────────
-// ── StaffPinSettings — Admin ตั้ง PIN สำหรับเจ้าหน้าที่ ──────────────────────────
-function StaffPinSettings({ staffPins, setStaffPins }) {
-  const [form, setForm] = useState({ ...staffPins });
-  const [saved, setSaved] = useState(false);
-  const [show, setShow] = useState({ admin:false, tech:false, sales:false });
-
-  const staff = [
-    { id:"admin",  label:"3N Admin",           icon:"ti-shield-half",  color:"#1d4ed8", bg:"#dbeafe" },
-    { id:"tech",   label:"3N Sleep Technician", icon:"ti-stethoscope",  color:"#7c3aed", bg:"#ede9fe" },
-    { id:"sales",  label:"3N Sales / ฝ่ายขาย",  icon:"ti-chart-bar",    color:"#059669", bg:"#d1fae5" },
-  ];
-
-  const save = () => {
-    setStaffPins({ ...form });
-    setSaved(true);
-    setTimeout(()=>setSaved(false), 2000);
-  };
-
-  return (
-    <div style={{ padding:"20px 24px", fontFamily:FONT }}>
-      <div style={{ fontSize:16, fontWeight:800, color:T.navy, marginBottom:4, display:"flex", alignItems:"center", gap:8 }}>
-        <i className="ti ti-lock" style={{ fontSize:18, color:"#7c3aed" }}></i>
-        ตั้งค่า PIN เจ้าหน้าที่ 3N
-      </div>
-      <div style={{ fontSize:12, color:T.faint, marginBottom:20 }}>
-        PIN ใช้สำหรับ Login เข้าระบบ — เปลี่ยนได้ตลอดเวลา
-      </div>
-
-      <div style={{ display:"flex", flexDirection:"column", gap:14, maxWidth:480 }}>
-        {staff.map(s => (
-          <div key={s.id} style={{ padding:"16px 18px", background:"white", borderRadius:14, border:`1.5px solid ${T.line}` }}>
-            <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
-              <div style={{ width:36, height:36, borderRadius:10, background:s.bg, display:"flex", alignItems:"center", justifyContent:"center" }}>
-                <i className={`ti ${s.icon}`} style={{ fontSize:16, color:s.color }}></i>
-              </div>
-              <div style={{ fontSize:13, fontWeight:700, color:s.color }}>{s.label}</div>
-            </div>
-            <div style={{ fontSize:11, fontWeight:600, color:T.navy, marginBottom:6 }}>PIN (4-6 หลัก)</div>
-            <div style={{ position:"relative" }}>
-              <input
-                type={show[s.id] ? "text" : "password"}
-                value={form[s.id] || ""}
-                onChange={e => setForm(f=>({...f, [s.id]: e.target.value.slice(0,20)}))}
-                placeholder="กรอก PIN ใหม่"
-                style={{ width:"100%", padding:"10px 42px 10px 14px", fontSize:15, letterSpacing:4, border:`1.5px solid ${T.line}`, borderRadius:10, outline:"none", fontFamily:"monospace", boxSizing:"border-box", color:T.navy }}
-              />
-              <button onClick={()=>setShow(v=>({...v,[s.id]:!v[s.id]}))}
-                style={{ position:"absolute", right:10, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, fontSize:15 }}>
-                <i className={`ti ${show[s.id]?"ti-eye-off":"ti-eye"}`}></i>
-              </button>
-            </div>
-          </div>
-        ))}
-
-        <button onClick={save}
-          style={{ padding:"13px", fontSize:14, fontWeight:700, borderRadius:12, border:"none", background: saved ? "#059669" : "#7c3aed", color:"white", cursor:"pointer", fontFamily:FONT, display:"flex", alignItems:"center", justifyContent:"center", gap:8, transition:"all .2s" }}>
-          <i className={`ti ${saved ? "ti-check" : "ti-device-floppy"}`} style={{ fontSize:16 }}></i>
-          {saved ? "บันทึกแล้ว ✓" : "บันทึก PIN"}
-        </button>
-
-        <div style={{ padding:"10px 14px", background:"#fef9c3", borderRadius:10, border:"0.5px solid #fde047", fontSize:11, color:"#854d0e" }}>
-          <i className="ti ti-alert-triangle" style={{ marginRight:6 }}></i>
-          หลังบันทึกแล้ว PIN ใหม่จะใช้งานได้ทันที — แจ้งเจ้าหน้าที่เพื่อ login ด้วย PIN ใหม่
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], setSalesList }) {
   const [adding, setAdding] = useState(false);
-  const [form, setForm]     = useState({ name:"", nick:"" });
+  const [form, setForm]     = useState({ name:"", nick:"", empId:"" });
   const [editRateId, setEditRateId] = useState(null);
   const [rateForm, setRateForm]     = useState({ rate1:675, rate2:607.5, scoreRate:350 });
 
   const add = () => {
     if(!form.name.trim()) return;
     const id = "st"+Date.now();
-    setTechs(p=>[...p,{ id, name:form.name.trim(), nick:form.nick.trim()||form.name.split(" ")[0] }]);
+    setTechs(p=>[...p,{ id, empId:form.empId.trim(), pin:DEFAULT_TECH_PIN, name:form.name.trim(), nick:form.nick.trim()||form.name.split(" ")[0] }]);
     setTechRates(p=>({...p,[id]:{ ...DEFAULT_RATE }}));
-    setForm({ name:"",nick:"" }); setAdding(false);
+    setForm({ name:"",nick:"",empId:"" }); setAdding(false);
   };
   const saveRate = (id) => {
     setTechRates(p=>({...p,[id]:{ rate1:Number(rateForm.rate1)||675, rate2:Number(rateForm.rate2)||607.5, scoreRate:Number(rateForm.scoreRate)||350 }}));
@@ -4075,7 +3112,7 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
   };
 
   return (
-    <div style={{ padding:20,...FL,gap:14,flex:1,minHeight:0,overflowY:"auto" }}>
+    <div style={{ padding:20,...FL,gap:14,height:"100%",overflowY:"auto" }}>
       <div style={{ ...R,justifyContent:"space-between" }}>
         <div style={{ fontSize:15,fontWeight:700,color:T.navy }}>Sleep Technician ({techs.length} คน)</div>
         <Btn variant="purple" small onClick={()=>setAdding(a=>!a)}><i className="ti ti-plus" style={{ fontSize:13 }}></i> เพิ่ม Tech</Btn>
@@ -4085,6 +3122,7 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
         <div style={{ background:T.card,border:`0.5px solid ${T.line}`,borderRadius:14,padding:16,...FL,gap:9 }}>
           <div style={{ fontSize:12,fontWeight:700,color:T.ink }}>เพิ่ม Sleep Technician</div>
           <input value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="ชื่อ-นามสกุล" style={{ padding:"8px 12px",fontSize:13,border:`0.5px solid ${T.line}`,borderRadius:9,outline:"none",background:T.surf,color:T.ink }} />
+          <input value={form.empId} onChange={e=>setForm(f=>({...f,empId:e.target.value}))} placeholder="รหัสพนักงาน (ใช้ล็อกอิน)" style={{ padding:"8px 12px",fontSize:13,border:`0.5px solid ${T.line}`,borderRadius:9,outline:"none",background:T.surf,color:T.ink }} />
           <input value={form.nick} onChange={e=>setForm(f=>({...f,nick:e.target.value}))} placeholder="ชื่อเล่น (ไม่บังคับ)" style={{ padding:"8px 12px",fontSize:13,border:`0.5px solid ${T.line}`,borderRadius:9,outline:"none",background:T.surf,color:T.ink }} />
           <div style={{ ...R,gap:8 }}><Btn variant="purple" small onClick={add}><i className="ti ti-check" style={{ fontSize:12 }}></i> บันทึก</Btn><Btn variant="outline" small onClick={()=>setAdding(false)}>ยกเลิก</Btn></div>
         </div>
@@ -4110,8 +3148,8 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
               <div style={{ ...R,gap:12,padding:"12px 14px" }}>
                 <div style={{ width:42,height:42,borderRadius:"50%",background:c.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:c.text,flexShrink:0,border:`1.5px solid ${c.dot}` }}>{tinit(t.name)}</div>
                 <div style={{ flex:1 }}>
-                  <div style={{ fontSize:13,fontWeight:700,color:T.ink }}>{t.name}</div>
-                  <div style={{ fontSize:11,color:T.faint,marginTop:1 }}>ชื่อเล่น: {t.nick}</div>
+                  <div style={{ fontSize:13,fontWeight:700,color:T.ink }}>{t.name} {t.isLead && <span style={{ fontSize:9,padding:"2px 7px",borderRadius:7,background:"#fef3c7",color:"#92400e",fontWeight:700,marginLeft:4 }}>หัวหน้า</span>}</div>
+                  <div style={{ fontSize:11,color:T.faint,marginTop:1 }}>ชื่อเล่น: {t.nick} · รหัสพนักงาน: {t.empId||"—"}</div>
                 </div>
                 {/* Rate pills */}
                 <div style={{ ...R,gap:6 }}>
@@ -4123,6 +3161,15 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
                   ))}
                 </div>
                 <div style={{ ...R,gap:6 }}>
+                  <button onClick={()=>{ const v=window.prompt(`รหัสพนักงานของ ${t.name}`, t.empId||""); if(v!==null) setTechs(p=>p.map(x=>x.id===t.id?{...x,empId:v.trim()}:x)); }}
+                    style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:"1px solid #e2e8f0",borderRadius:8,background:"white",color:"#475569",cursor:"pointer" }}>แก้รหัส พนง.</button>
+                  <button onClick={()=>{ if(window.confirm(`รีเซ็ตรหัสผ่านของ ${t.name} เป็น ${DEFAULT_TECH_PIN}?`)) setTechs(p=>p.map(x=>x.id===t.id?{...x,pin:DEFAULT_TECH_PIN}:x)); }}
+                    style={{ padding:"5px 10px",fontSize:11,fontWeight:600,border:"1px solid #e2e8f0",borderRadius:8,background:"white",color:"#475569",cursor:"pointer" }}>รีเซ็ตรหัสผ่าน</button>
+                  <button onClick={()=>setTechs(p=>p.map(x=>x.id===t.id?{...x,isLead:!x.isLead}:x))}
+                    title="หัวหน้า Sleep Tech จัดตารางเวรให้ทีมได้"
+                    style={{ padding:"5px 12px",fontSize:11,fontWeight:600,border:`1px solid ${t.isLead?"#fcd34d":"#e2e8f0"}`,borderRadius:8,background:t.isLead?"#fef3c7":"white",color:t.isLead?"#92400e":"#475569",cursor:"pointer",display:"flex",alignItems:"center",gap:5 }}>
+                    <i className="ti ti-star" style={{fontSize:12}}></i>{t.isLead?"หัวหน้า":"ตั้งเป็นหัวหน้า"}
+                  </button>
                   <button onClick={()=>isEdit?setEditRateId(null):openRate(t)}
                     style={{ padding:"5px 12px",fontSize:11,fontWeight:600,border:`1px solid ${isEdit?"#a78bfa":"#e2e8f0"}`,borderRadius:8,background:isEdit?"#ede9fe":"white",color:isEdit?"#7c3aed":"#475569",cursor:"pointer",display:"flex",alignItems:"center",gap:5 }}>
                     <i className="ti ti-currency-baht" style={{fontSize:12}}></i>{isEdit?"ปิด":"แก้ค่าตรวจ"}
@@ -4192,7 +3239,7 @@ function loadSavedData() {
   } catch { return null; }
 }
 
-function DataManager({ appts, hospitals, techs, assignments, checkins, dayBlocks, techRates, salesList, companyHolidays, onImport }) {
+function DataManager({ appts, hospitals, techs, assignments, checkins, dayBlocks, techRates, onImport }) {
   const [open, setOpen]       = useState(false);
   const [importErr, setImportErr] = useState("");
   const [imported, setImported]   = useState(false);
@@ -4203,7 +3250,6 @@ function DataManager({ appts, hospitals, techs, assignments, checkins, dayBlocks
       exportedAt: new Date().toISOString(),
       version: 1,
       appts, hospitals, techs, assignments, checkins, dayBlocks,
-      techRates, salesList, companyHolidays,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type:"application/json" });
     const url  = URL.createObjectURL(blob);
@@ -4385,7 +3431,7 @@ function TechCalendarView({ user, techs, appointments, hospitals, assignments })
       </div>
 
       {/* Calendar */}
-      <div style={{ flex:1,overflowY:"auto",minHeight:0,padding:"10px 12px" }}>
+      <div style={{ flex:1,overflowY:"auto",padding:"10px 12px" }}>
         {/* Day headers */}
         <div style={{ display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:3,marginBottom:4 }}>
           {["อา","จ","อ","พ","พฤ","ศ","ส"].map((d,i)=>(
@@ -4401,28 +3447,28 @@ function TechCalendarView({ user, techs, appointments, hospitals, assignments })
             const isToday = dateKey===todayStr;
             const isSun   = ci%7===0;
             const isSat   = ci%7===6;
-            const dayTechs= assignIds(assignments[dateKey]||[]).map(id=>techs.find(t=>t.id===id)).filter(Boolean);
+            const dayTechs= (assignments[dateKey]||[]).map(id=>techs.find(t=>t.id===id)).filter(Boolean);
             const dayAppts= appointments.filter(a=>a.date===dateKey&&a.status!=="cancelled");
 
-            // อ่าน hospId ของแต่ละ tech จาก assignments โดยตรง (new format {id,hospId})
-            // fallback: ใช้ รพ. หลักของวันจาก appointments
-            const hospCount = {};
-            dayAppts.forEach(a=>{ hospCount[a.hospId]=(hospCount[a.hospId]||0)+1; });
-            const dayMainHospId = Object.keys(hospCount).sort((a,b)=>hospCount[b]-hospCount[a])[0]||null;
-
+            // สร้าง chips: แต่ละ รพ. × แต่ละ tech → chip 1 อัน
+            const hospIds = [...new Set(dayAppts.map(a=>a.hospId))];
             const chips = [];
-            (assignments[dateKey]||[]).forEach((entry,ti)=>{
-              const e    = assignEntry(entry);
-              const t    = techs.find(x=>x.id===e.id);
-              if(!t) return;
-              // hospId: จาก assignment entry ก่อน ถ้าไม่มีใช้ รพ. หลักของวัน
-              const hospId = e.hospId || dayMainHospId;
-              const hosp   = hospId ? hospitals.find(h=>h.id===hospId) : null;
-              const hi     = hospId ? hospitals.findIndex(h=>h.id===hospId) : ti;
-              const c      = hosp ? CPOOL[hi%CPOOL.length] : TPOOL[ti%TPOOL.length];
-              const nick   = t.nick||t.name.split(" ")[0];
-              chips.push({ key:t.id, label: hosp ? `${nick} ${hosp.short}` : nick, bg:c.bg, col:c.text, dot:c.dot });
-            });
+            if(dayTechs.length>0 && hospIds.length>0) {
+              hospIds.forEach(hid=>{
+                const hosp = hospitals.find(h=>h.id===hid);
+                const hi   = hospitals.findIndex(h=>h.id===hid);
+                const c    = CPOOL[hi%CPOOL.length];
+                dayTechs.forEach(t=>{
+                  chips.push({ key:`${hid}-${t.id}`, label:`${hosp?.short||"?"} ${t.nick||t.name.split(" ")[0]}`, bg:c.bg, col:c.text, dot:c.dot });
+                });
+              });
+            } else if(dayTechs.length>0) {
+              // มี tech แต่ไม่มีนัด — แสดง tech เฉยๆ
+              dayTechs.forEach((t,ti)=>{
+                const c=TPOOL[ti%TPOOL.length];
+                chips.push({ key:t.id, label:t.nick||t.name.split(" ")[0], bg:c.bg, col:c.text, dot:c.dot });
+              });
+            }
 
             const showChips = chips.slice(0,4);
             const extra     = chips.length - showChips.length;
@@ -4454,20 +3500,22 @@ function TechCalendarView({ user, techs, appointments, hospitals, assignments })
   );
 }
 
-function TechScheduleView({ user, techs, appointments, hospitals, assignments, checkins, setCheckins }) {
+function TechScheduleView({ user, techs, appointments, hospitals, assignments, setAssignments, checkins, setCheckins }) {
   const today  = new Date();
   const [year,  setYear]  = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
-  const [mode,  setMode]  = useState("team"); // calendar | team | individual
   const myTech = techs.find(t=>t.id===user.id);
+  const isTechRole = user.role==="tech";
+  const isAdmin    = user.role==="admin";
+  const canManage  = isAdmin || (isTechRole && !!myTech?.isLead);          // Admin หรือ หัวหน้า Tech จัดเวรได้
+  const canConfirm = tid => canManage || (isTechRole && myTech?.id===tid); // Tech ยืนยันเวรตัวเองได้
+  const [mode,  setMode]  = useState(isAdmin?"team":canManage?"assign":"person"); // assign | summary | calendar | team | person
   const [selId, setSelId] = useState(myTech?.id||techs[0]?.id||"");
 
   const pfx  = `${year}-${String(month+1).padStart(2,"0")}`;
   const prev = ()=>month===0?(setMonth(11),setYear(y=>y-1)):setMonth(m=>m-1);
   const next = ()=>month===11?(setMonth(0),setYear(y=>y+1)):setMonth(m=>m+1);
 
-  const isTechRole = user.role==="tech";
-  const isAdmin    = user.role==="admin";
   const DOW  = ["อา","จ","อ","พ","พฤ","ศ","ส"];
   const DOWF = ["อา","จันทร์","อังคาร","พุธ","พฤหัส","ศุกร์","เสาร์"];
   const TMF = ["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
@@ -4491,7 +3539,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
     ];
 
     return (
-      <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:"12px 14px" }}>
+      <div style={{ flex:1, overflowY:"auto", padding:"12px 14px" }}>
         {/* Day headers */}
         <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:2, marginBottom:4 }}>
           {["อา","จ","อ","พ","พฤ","ศ","ส"].map((d,i)=>(
@@ -4508,7 +3556,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
             const isSun   = ci%7===0;
             const isSat   = ci%7===6;
             const dayAppts= appointments.filter(a=>a.date===dateKey&&a.status!=="cancelled");
-            const dayTechs= assignIds(assignments[dateKey]||[]).map(id=>techs.find(t=>t.id===id)).filter(Boolean);
+            const dayTechs= (assignments[dateKey]||[]).map(id=>techs.find(t=>t.id===id)).filter(Boolean);
 
             return (
               <div key={dateKey} style={{ minHeight:76, borderRadius:8, padding:"4px 4px 5px",
@@ -4580,14 +3628,14 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
   const toggleCheckin = (dateKey, techId) => {
     setCheckins(prev=>{
       const cur=prev[dateKey]||[];
-      const nxt=assignIds(cur).includes(techId)?cur.filter(x=>x!==techId):[...cur,techId];
+      const nxt=cur.includes(techId)?cur.filter(x=>x!==techId):[...cur,techId];
       return {...prev,[dateKey]:nxt};
     });
   };
 
   // ─── Team View: ดูทุกคนพร้อมกัน ─────────────────────────────────────────────
   const TeamView = () => (
-    <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
+    <div style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
       {allDays.length===0 && (
         <div style={{ display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"60%",gap:14,color:T.faint }}>
           <div style={{ width:64,height:64,borderRadius:18,background:T.surf,display:"flex",alignItems:"center",justifyContent:"center",border:`0.5px solid ${T.line}` }}>
@@ -4603,7 +3651,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
         const isSun   = d.getDay()===0;
         const isTod   = dateKey===todayStr;
         const isPast  = d < new Date(today.toDateString());
-        const dayTechs= assignIds(assignments[dateKey]||[]).map(id=>techs.find(t=>t.id===id)).filter(Boolean);
+        const dayTechs= (assignments[dateKey]||[]).map(id=>techs.find(t=>t.id===id)).filter(Boolean);
         const dayAppts= appointments.filter(a=>a.date===dateKey&&a.status!=="cancelled");
         const allOk   = dayTechs.every(t=>(checkins[dateKey]||[]).includes(t.id));
 
@@ -4630,15 +3678,15 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
                   const ok=(checkins[dateKey]||[]).includes(t.id);
                   return (
                     <div key={t.id}
-                      onClick={isAdmin?()=>toggleCheckin(dateKey,t.id):undefined}
-                      style={{ display:"flex",alignItems:"center",gap:6,padding:"5px 11px 5px 6px",borderRadius:20,background:ok?"#dcfce7":c.bg,border:`1px solid ${ok?"#86efac":c.dot}`,cursor:isAdmin?"pointer":"default",transition:"all .12s" }}>
+                      onClick={canManage?()=>toggleCheckin(dateKey,t.id):undefined}
+                      style={{ display:"flex",alignItems:"center",gap:6,padding:"5px 11px 5px 6px",borderRadius:20,background:ok?"#dcfce7":c.bg,border:`1px solid ${ok?"#86efac":c.dot}`,cursor:canManage?"pointer":"default",transition:"all .12s" }}>
                       <div style={{ width:26,height:26,borderRadius:"50%",background:c.dot,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:"white",flexShrink:0 }}>
                         {tinit(t.name)}
                       </div>
                       <span style={{ fontSize:12,fontWeight:ok?700:500,color:ok?"#166534":c.text,whiteSpace:"nowrap" }}>{t.name}</span>
                       {ok
                         ? <i className="ti ti-check-circle" style={{ fontSize:13,color:"#16a34a",flexShrink:0 }}></i>
-                        : isAdmin && <i className="ti ti-clock" style={{ fontSize:12,color:c.dot,opacity:.5,flexShrink:0 }}></i>
+                        : canManage && <i className="ti ti-clock" style={{ fontSize:12,color:c.dot,opacity:.5,flexShrink:0 }}></i>
                       }
                     </div>
                   );
@@ -4685,7 +3733,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
     <div style={{ display:"flex", flex:1, overflow:"hidden" }}>
       {/* Left: tech picker */}
       <div style={{ width:190, borderRight:`1px solid ${T.line}`, overflowY:"auto", flexShrink:0, background:T.surf, padding:"10px 8px", display:"flex", flexDirection:"column", gap:5 }}>
-        {techs.map((t,i)=>{
+        {techs.map((t,i)=>({t,i})).filter(({t})=>canManage||t.id===myTech?.id||!myTech).map(({t,i})=>{
           const c=TPOOL[i%TPOOL.length];
           const on=selId===t.id;
           const mA=Object.entries(assignments).filter(([k,v])=>k.startsWith(pfx)&&v.includes(t.id)).length;
@@ -4708,7 +3756,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
       </div>
 
       {/* Right: schedule detail */}
-      <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:"14px 16px" }}>
+      <div style={{ flex:1, overflowY:"auto", padding:"14px 16px" }}>
         {/* Tech header */}
         <div style={{ display:"flex",alignItems:"center",gap:12,padding:"12px 16px",background:selC.bg,borderRadius:13,border:`1px solid ${selC.dot}30`,marginBottom:14 }}>
           <div style={{ width:46,height:46,borderRadius:"50%",background:selC.dot,display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,fontWeight:800,color:"white",flexShrink:0 }}>{tinit(selTech?.name||"")}</div>
@@ -4759,7 +3807,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
                   })}
                   {hospsToday.length===0&&<span style={{ fontSize:11,color:T.faint }}>ยังไม่มีนัด</span>}
                 </div>
-                {isAdmin&&(ok
+                {canConfirm(selId)&&(ok
                   ? <div style={{ display:"flex",alignItems:"center",gap:5,padding:"5px 10px",background:"#dcfce7",borderRadius:9,border:"1px solid #86efac",flexShrink:0 }}>
                       <i className="ti ti-check-circle" style={{ fontSize:14,color:"#166534" }}></i>
                       <span style={{ fontSize:11,fontWeight:700,color:"#166534" }}>ยืนยันแล้ว</span>
@@ -4770,7 +3818,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
                       <i className="ti ti-check" style={{ fontSize:13 }}></i>ยืนยัน
                     </button>
                 )}
-                {!isAdmin&&ok&&<i className="ti ti-check-circle" style={{ fontSize:22,color:"#059669",flexShrink:0 }}></i>}
+                {!canConfirm(selId)&&ok&&<i className="ti ti-check-circle" style={{ fontSize:22,color:"#059669",flexShrink:0 }}></i>}
               </div>
               {dayAppts.length>0&&(
                 <details>
@@ -4802,17 +3850,193 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
     </div>
   );
 
-  // Show team view for admin, always personal for tech
-  const showTeam = isAdmin && mode==="team";
+
+  // ── นับเคส Sleep Test ต่อ Tech ต่อเดือน ────────────────────────────────────
+  const psgOn = dk => appointments.filter(a=>a.date===dk && a.status!=="cancelled" && (a.apptType||"sleep_test")==="sleep_test");
+  const techStats = (tid, prefix) => {
+    const days = Object.entries(assignments).filter(([k,v])=>k.startsWith(prefix)&&v.includes(tid)).map(([k])=>k).sort();
+    let cases=0, shared=0; const byHosp={};
+    days.forEach(dk=>{
+      const list=psgOn(dk); const n=(assignments[dk]||[]).length||1;
+      cases+=list.length; shared+=list.length/n;
+      list.forEach(a=>{ byHosp[a.hospId]=(byHosp[a.hospId]||0)+1; });
+    });
+    const confirmed = days.filter(d=>(checkins[d]||[]).includes(tid)).length;
+    return { days:days.length, confirmed, cases, shared, byHosp };
+  };
+
+  // ── จัดเวร (Admin / หัวหน้า Tech) ─────────────────────────────────────────
+  const toggleAssign = (dateKey, techId) => {
+    if(!canManage || !setAssignments) return;
+    setAssignments(prev=>{
+      const cur=prev[dateKey]||[];
+      const nxt=cur.includes(techId)?cur.filter(x=>x!==techId):[...cur,techId];
+      const out={...prev};
+      if(nxt.length) out[dateKey]=nxt; else delete out[dateKey];
+      return out;
+    });
+  };
+  const AssignView = () => {
+    const dim = new Date(year, month+1, 0).getDate();
+    const days = Array.from({length:dim},(_,i)=>i+1);
+    return (
+      <div style={{ flex:1, minHeight:0, overflow:"auto", padding:"12px 16px" }}>
+        <div style={{ fontSize:12, color:T.muted, marginBottom:10 }}>
+          <i className="ti ti-hand-click" style={{ marginRight:5 }}></i>
+          กดที่ช่องเพื่อ assign / ยกเลิกเวรของแต่ละคน — ตัวเลข "case" คือจำนวนนัด Sleep Test ของวันนั้น
+        </div>
+        <div style={{ border:`0.5px solid ${T.line}`, borderRadius:12, overflow:"auto", background:"white", maxHeight:"calc(100% - 30px)" }}>
+          <table style={{ borderCollapse:"separate", borderSpacing:0, width:"100%", fontSize:12 }}>
+            <thead>
+              <tr>
+                <th style={{ position:"sticky", top:0, left:0, zIndex:3, background:T.navy, color:"white", padding:"9px 12px", textAlign:"left", minWidth:96 }}>วันที่</th>
+                <th style={{ position:"sticky", top:0, zIndex:2, background:T.navy, color:"white", padding:"9px 8px", width:56 }}>case</th>
+                {techs.map(t=>(
+                  <th key={t.id} style={{ position:"sticky", top:0, zIndex:2, background:T.navy, color:"white", padding:"9px 8px", minWidth:72, fontWeight:700 }}>
+                    {t.nick||t.name.split(" ")[0]}{t.isLead?" ★":""}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {days.map(d=>{
+                const dk=`${pfx}-${String(d).padStart(2,"0")}`;
+                const dt=new Date(year,month,d); const dow=dt.getDay();
+                const isTod=dk===todayStr; const cs=psgOn(dk).length;
+                const rowBg=isTod?"#dbeafe":(d%2===0?"#f0f6ff":"#ffffff");
+                return (
+                  <tr key={dk} style={{ background:rowBg }}>
+                    <td style={{ position:"sticky", left:0, zIndex:1, background:rowBg, padding:"7px 12px", fontWeight:700, whiteSpace:"nowrap", borderBottom:`0.5px solid ${T.line}`, color:dow===0?"#dc2626":dow===6?"#2563eb":T.navy }}>
+                      {d} <span style={{ fontWeight:500, fontSize:11 }}>{DOW[dow]}</span>
+                    </td>
+                    <td style={{ textAlign:"center", borderBottom:`0.5px solid ${T.line}`, fontWeight:700, color:cs?T.blue:T.faint }}>{cs||"–"}</td>
+                    {techs.map((t,ti)=>{
+                      const on=(assignments[dk]||[]).includes(t.id);
+                      const c=TPOOL[ti%TPOOL.length];
+                      return (
+                        <td key={t.id} style={{ textAlign:"center", padding:3, borderBottom:`0.5px solid ${T.line}` }}>
+                          <button onClick={()=>toggleAssign(dk,t.id)} disabled={!canManage}
+                            style={{ width:"100%", minWidth:60, padding:"5px 0", borderRadius:8, cursor:canManage?"pointer":"default", fontFamily:FONT, fontSize:11, fontWeight:700,
+                              border:on?`1.5px solid ${c.dot}`:`1px dashed ${T.line}`, background:on?c.bg:"transparent", color:on?c.text:"#cbd5e1" }}>
+                            {on?"✓ เวร":"+"}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+              <tr>
+                <td style={{ position:"sticky", left:0, background:"#eef2ff", padding:"9px 12px", fontWeight:800, color:T.navy }}>รวมเวร</td>
+                <td style={{ background:"#eef2ff" }}></td>
+                {techs.map(t=>(
+                  <td key={t.id} style={{ textAlign:"center", background:"#eef2ff", fontWeight:800, color:T.navy, padding:"9px 0" }}>{techStats(t.id,pfx).days} วัน</td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
+  // ── สรุปเคสต่อคนต่อเดือน ──────────────────────────────────────────────────
+  const SummaryView = () => {
+    const rows = techs.map((t,i)=>({ t, i, ...techStats(t.id,pfx) }));
+    const visible = canManage ? rows : rows.filter(r=>r.t.id===myTech?.id);
+    const sum = k => visible.reduce((s,r)=>s+r[k],0);
+    const MS = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+    const th = { padding:"9px 10px", background:T.navy, color:"white", fontSize:11, fontWeight:700, textAlign:"center", whiteSpace:"nowrap" };
+    const td = { padding:"9px 10px", textAlign:"center", borderBottom:`0.5px solid ${T.line}`, fontSize:13 };
+    return (
+      <div style={{ flex:1, minHeight:0, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:16 }}>
+        <div>
+          <div style={{ fontSize:14, fontWeight:800, color:T.navy, marginBottom:8 }}>สรุปเวรและเคส — {TMF[month]} {year+543}</div>
+          <div style={{ border:`0.5px solid ${T.line}`, borderRadius:12, overflow:"auto", background:"white" }}>
+            <table style={{ borderCollapse:"collapse", width:"100%" }}>
+              <thead><tr>
+                <th style={{ ...th, textAlign:"left" }}>Sleep Tech</th><th style={th}>วันทำงาน</th><th style={th}>ยืนยันแล้ว</th><th style={th}>เคส Sleep Test</th><th style={th}>เคส (หาร Tech ในวัน)</th><th style={{ ...th, textAlign:"left" }}>แยกตาม รพ.</th>
+              </tr></thead>
+              <tbody>
+                {visible.map(r=>{ const c=TPOOL[r.i%TPOOL.length]; return (
+                  <tr key={r.t.id}>
+                    <td style={{ ...td, textAlign:"left" }}>
+                      <span style={{ display:"inline-flex", alignItems:"center", gap:8 }}>
+                        <span style={{ width:26,height:26,borderRadius:"50%",background:c.dot,color:"white",fontSize:10,fontWeight:800,display:"inline-flex",alignItems:"center",justifyContent:"center" }}>{tinit(r.t.name)}</span>
+                        <span><b>{r.t.nick||r.t.name.split(" ")[0]}</b> <span style={{ fontSize:11,color:T.faint }}>{r.t.name}</span></span>
+                      </span>
+                    </td>
+                    <td style={{ ...td, fontWeight:700 }}>{r.days}</td>
+                    <td style={{ ...td, color:"#059669", fontWeight:700 }}>{r.confirmed}</td>
+                    <td style={{ ...td, fontWeight:800, color:T.blue, fontSize:16 }}>{r.cases}</td>
+                    <td style={{ ...td, color:T.muted }}>{Math.round(r.shared*10)/10}</td>
+                    <td style={{ ...td, textAlign:"left" }}>
+                      <span style={{ display:"inline-flex", flexWrap:"wrap", gap:5 }}>
+                        {Object.entries(r.byHosp).map(([hid,n])=>{ const hh=hospitals.find(x=>x.id===hid); const hcx=hc(hid,hospitals); return (
+                          <span key={hid} style={{ fontSize:10, padding:"2px 8px", borderRadius:8, background:hcx.bg, color:hcx.text, fontWeight:700 }}>{hh?.short||hid} {n}</span>
+                        ); })}
+                        {Object.keys(r.byHosp).length===0 && <span style={{ color:T.faint,fontSize:11 }}>–</span>}
+                      </span>
+                    </td>
+                  </tr>
+                ); })}
+                <tr style={{ background:"#eef2ff" }}>
+                  <td style={{ ...td, textAlign:"left", fontWeight:800 }}>รวม</td>
+                  <td style={{ ...td, fontWeight:800 }}>{sum("days")}</td>
+                  <td style={{ ...td, fontWeight:800 }}>{sum("confirmed")}</td>
+                  <td style={{ ...td, fontWeight:800 }}>{sum("cases")}</td>
+                  <td style={{ ...td, fontWeight:800 }}>{Math.round(sum("shared")*10)/10}</td>
+                  <td style={td}></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style={{ fontSize:11, color:T.faint, marginTop:6 }}>
+            “เคส Sleep Test” นับนัดทั้งวันที่ Tech คนนั้นมีเวร (ไม่นับที่ยกเลิก) · “หาร Tech ในวัน” แบ่งเคสเท่าๆ กันเมื่อวันนั้นมี Tech หลายคน
+          </div>
+        </div>
+
+        <div>
+          <div style={{ fontSize:14, fontWeight:800, color:T.navy, marginBottom:8 }}>เคสต่อเดือน — ปี {year+543}</div>
+          <div style={{ border:`0.5px solid ${T.line}`, borderRadius:12, overflow:"auto", background:"white" }}>
+            <table style={{ borderCollapse:"collapse", width:"100%" }}>
+              <thead><tr>
+                <th style={{ ...th, textAlign:"left" }}>Sleep Tech</th>
+                {MS.map(m=><th key={m} style={th}>{m}</th>)}
+                <th style={th}>รวมปี</th>
+              </tr></thead>
+              <tbody>
+                {visible.map(r=>{
+                  const per=MS.map((_,mi)=>techStats(r.t.id,`${year}-${String(mi+1).padStart(2,"0")}`).cases);
+                  return (
+                    <tr key={r.t.id}>
+                      <td style={{ ...td, textAlign:"left", fontWeight:700 }}>{r.t.nick||r.t.name.split(" ")[0]}</td>
+                      {per.map((v,mi)=><td key={mi} style={{ ...td, background:mi===month?"#dbeafe":"transparent", color:v?T.ink:"#cbd5e1", fontWeight:v?700:400 }}>{v||"–"}</td>)}
+                      <td style={{ ...td, fontWeight:800, color:T.blue }}>{per.reduce((a,b)=>a+b,0)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const modeTabs = canManage
+    ? [["assign","ti-edit","จัดเวร"],["summary","ti-chart-bar","สรุปเคส"],["team","ti-users","ภาพรวมทีม"],["person","ti-user","รายบุคคล"],["calendar","ti-calendar-month","ปฏิทิน"]]
+    : [["person","ti-user","เวรของฉัน"],["summary","ti-chart-bar","สรุปเคสของฉัน"],["calendar","ti-calendar-month","ปฏิทิน"]];
+
 
   return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", fontFamily:FONT }}>
+    <div style={{ flex:1, minHeight:0, display:"flex", flexDirection:"column", fontFamily:FONT }}>
       {/* Header */}
       <div style={{ padding:"12px 18px", background:T.card, borderBottom:`1px solid ${T.line}`, display:"flex", alignItems:"center", gap:10, flexShrink:0, flexWrap:"wrap" }}>
-        {/* Mode toggle (Admin only) */}
-        {isAdmin && (
+        {/* Mode toggle */}
+        {(
           <div style={{ display:"flex", borderRadius:10, overflow:"hidden", border:`1px solid ${T.line}`, flexShrink:0 }}>
-            {[["calendar","ti-calendar-month","ปฏิทิน"],["team","ti-users","ภาพรวมทีม"],["person","ti-user","รายบุคคล"]].map(([m,ic,lb])=>(
+            {modeTabs.map(([m,ic,lb])=>(
               <button key={m} onClick={()=>setMode(m)}
                 style={{ padding:"8px 12px",fontSize:11,fontWeight:mode===m?700:400,background:mode===m?T.blue:"white",color:mode===m?"white":T.muted,border:"none",cursor:"pointer",fontFamily:FONT,display:"flex",alignItems:"center",gap:5,transition:"all .1s" }}>
                 <i className={`ti ${ic}`} style={{ fontSize:13 }}></i>{lb}
@@ -4847,7 +4071,11 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
       </div>
 
       {/* Content */}
-      {mode==="calendar" ? <CalendarView/> : (showTeam ? <TeamView/> : <PersonView/>)}
+      {mode==="assign" && canManage ? AssignView()
+        : mode==="summary" ? SummaryView()
+        : mode==="calendar" ? <CalendarView/>
+        : (mode==="team" && canManage) ? <TeamView/>
+        : <PersonView/>}
     </div>
   );
 }
@@ -4915,7 +4143,7 @@ function SalesView({ user, appointments, hospitals, salesList=[], setAppointment
   const nextP = ()=>mode==="month"?(month===11?(setMonth(0),setYear(y=>y+1)):setMonth(m=>m+1)):setYear(y=>y+1);
 
   return (
-    <div style={{ flex:1,overflowY:"auto",minHeight:0,fontFamily:FONT }}>
+    <div style={{ flex:1,overflowY:"auto",fontFamily:FONT }}>
       <div style={{ maxWidth:900,margin:"0 auto",padding:"20px 24px",display:"flex",flexDirection:"column",gap:18 }}>
 
         {/* Controls */}
@@ -5130,11 +4358,11 @@ function TrialCard({ a, idx, tr, onUpdate, onRemove }) {
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
         <div>
           <div style={{fontSize:10,color:"#7c3aed",fontWeight:600,marginBottom:3}}>Serial No. (S/N)</div>
-          <input value={form.serialNo} onChange={e=>setF("serialNo",e.target.value)} placeholder="SN-XXXXXXXX" style={{...IS,fontFamily:"monospace"}}/>
+          <input value={form.serialNo} onChange={e=>setForm(f=>({...f,serialNo:e.target.value}))} onBlur={e=>onUpdate(idx,"serialNo",e.target.value)} placeholder="SN-XXXXXXXX" style={{...IS,fontFamily:"monospace"}}/>
         </div>
         <div>
           <div style={{fontSize:10,color:"#7c3aed",fontWeight:600,marginBottom:3}}>DN (Delivery Note)</div>
-          <input value={form.dn} onChange={e=>setF("dn",e.target.value)} placeholder="DN-XXXX" style={{...IS,fontFamily:"monospace"}}/>
+          <input value={form.dn} onChange={e=>setForm(f=>({...f,dn:e.target.value}))} onBlur={e=>onUpdate(idx,"dn",e.target.value)} placeholder="DN-XXXX" style={{...IS,fontFamily:"monospace"}}/>
         </div>
       </div>
       <div style={{marginBottom:8}}>
@@ -5152,7 +4380,7 @@ function TrialCard({ a, idx, tr, onUpdate, onRemove }) {
           )}
         </div>
         {form.maskModel==="อื่นๆ (พิมพ์เอง)" && (
-          <input value={form.maskOther} onChange={e=>setF("maskOther",e.target.value)} placeholder="ระบุรุ่น Mask..." style={{...IS,marginTop:6}}/>
+          <input value={form.maskOther} onChange={e=>setForm(f=>({...f,maskOther:e.target.value}))} onBlur={e=>onUpdate(idx,"maskOther",e.target.value)} placeholder="ระบุรุ่น Mask..." style={{...IS,marginTop:6}}/>
         )}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
@@ -5495,7 +4723,7 @@ function HospCpapView({ user, appointments, hospitals }) {
       </div>
 
       {/* Patient list */}
-      <div style={{flex:1,overflowY:"auto",minHeight:0,padding:"12px 14px",display:"flex",flexDirection:"column",gap:10}}>
+      <div style={{flex:1,overflowY:"auto",padding:"12px 14px",display:"flex",flexDirection:"column",gap:10}}>
         {list.length===0 && (
           <div style={{textAlign:"center",padding:"50px 20px",color:T.faint}}>
             <i className="ti ti-device-heart-monitor" style={{fontSize:36,color:"#ddd6fe"}}></i>
@@ -5643,18 +4871,9 @@ function SalesPatientView({ user, appointments, hospitals, setAppointments, sale
   };
 
   // CPAP-only รพ. เห็นเฉพาะผู้ป่วยของ รพ. ตัวเอง
-  // ป้องกัน duplicate: ถ้ามี cpap_trial อยู่แล้ว ไม่แสดง sleep_test ซ้อน
-  const hnWithCpapTrial = new Set(
-    appointments
-      .filter(a=>a.status!=="cancelled" && a.apptType==="cpap_trial")
-      .map(a=>a.hn)
-  );
   const pool = appointments.filter(a=>
     a.status!=="cancelled" &&
-    (
-      a.apptType==="cpap_trial" ||
-      (a.apptType==="sleep_test" && a.journeyStatus==="consulted" && !hnWithCpapTrial.has(a.hn))
-    ) &&
+    (a.apptType==="cpap_trial"||(a.apptType==="sleep_test"&&a.journeyStatus==="consulted")) &&
     (selHosp==="all"||a.hospId===selHosp)
   );
   const trimQ = q.trim().toLowerCase();
@@ -5782,7 +5001,6 @@ function SalesPatientView({ user, appointments, hospitals, setAppointments, sale
           <i className="ti ti-device-heart-monitor" style={{fontSize:17,color:"#7c3aed"}}></i>
           <span style={{fontSize:14,fontWeight:800,color:T.navy}}>CPAP Sales</span>
           <span style={{fontSize:12,color:T.muted}}>{pool.length} รายการ</span>
-          <CpapCriteriaBtn style={{marginLeft:8}} />
           <div style={{marginLeft:"auto",display:"flex",gap:8}}>
             {/* Add patient — Sales, Admin, CPAP-only hospital can add */}
             {(isAdmin || user.role==="sales" || isCpapOnlyHosp) && (
@@ -5855,7 +5073,7 @@ function SalesPatientView({ user, appointments, hospitals, setAppointments, sale
         </div>
       </div>
 
-      <div style={{flex:1,overflowY:"auto",minHeight:0,padding:"14px 16px",display:"flex",flexDirection:"column",gap:10}}>
+      <div style={{flex:1,overflowY:"auto",padding:"14px 16px",display:"flex",flexDirection:"column",gap:10}}>
 
         {/* ── SUMMARY TAB ── */}
         {tab==="summary" && (
@@ -6104,9 +5322,6 @@ function SalesPatientView({ user, appointments, hospitals, setAppointments, sale
         )}
 
         {/* ── WAITING BUY TAB — รอซื้อเครื่อง ── */}
-        {tab==="waiting_buy" && byStatus("waiting_buy").length>0 && (
-          <div style={{display:"flex",justifyContent:"flex-end",marginBottom:4}}><CpapCriteriaBtn /></div>
-        )}
         {tab==="waiting_buy" && byStatus("waiting_buy").map(a=>(
           <PurchaseCard key={a.id} a={a} hospitals={hospitals} isAdmin={isAdmin} salesList={salesList}
             onDecision={(id,dec)=>upd(id,{cpapDecision:dec})}
@@ -6147,6 +5362,8 @@ function SalesPatientView({ user, appointments, hospitals, setAppointments, sale
 // ── Search View ───────────────────────────────────────────────────────────────
 function SearchView({ user, appointments, hospitals }) {
   const [q, setQ] = useState("");
+  const inputRef = useEffect ? null : null;
+  const ref = { current:null };
 
   const isHosp = user.role==="hospital";
 
@@ -6222,7 +5439,7 @@ function SearchView({ user, appointments, hospitals }) {
       </div>
 
       {/* Results */}
-      <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:"12px 20px", display:"flex", flexDirection:"column", gap:8 }}>
+      <div style={{ flex:1, overflowY:"auto", padding:"12px 20px", display:"flex", flexDirection:"column", gap:8 }}>
 
         {/* Empty state */}
         {!trimQ && (
@@ -6402,7 +5619,7 @@ function ReportView({ user, appointments, hospitals, techs, assignments={}, tech
   const cancelled   = base.filter(a=>a.status==="cancelled");
   const fullNight   = sleepTests.filter(a=>a.sleepTestType==="full_night");
   const splitNight  = sleepTests.filter(a=>a.sleepTestType==="split_night");
-  const byJourney   = (key) => sleepTests.filter(a=>a.journeyStatus===key && a.status!=="cancelled");
+  const byJourney   = (key) => sleepTests.filter(a=>(a.journeyStatus==="tested"?"waiting_result":a.journeyStatus)===key && a.status!=="cancelled");
 
   // PSG Revenue (Sleep Test only, not cancelled)
   const psgCases = base.filter(a=>a.apptType==="sleep_test"&&a.status!=="cancelled");
@@ -6426,6 +5643,7 @@ function ReportView({ user, appointments, hospitals, techs, assignments={}, tech
   const doctorStats = Object.values(doctorMap).sort((a,b)=>b.cases.length-a.cases.length);
 
   // ── รอบตัดค่าอ่านผล 26-25 ─────────────────────────────────────────────────────
+  const READING_FEES = { social_security:1500, civil_servant:1500, health_insurance:2000, self_pay:2000, state_enterprise:2000, direct_billing:2000, vip:2000 };
   // ค้าน billing period: ถ้าเลือก month=m, year=y → รอบ = 26/m-1/y ถึง 25/m/y
   const billStart = new Date(year, month-1, 26);
   const billEnd   = new Date(year, month,  25);
@@ -6539,7 +5757,7 @@ function ReportView({ user, appointments, hospitals, techs, assignments={}, tech
   );
 
   return (
-    <div style={{ flex:1,overflowY:"auto",minHeight:0,fontFamily:FONT }}>
+    <div style={{ flex:1,overflowY:"auto",fontFamily:FONT }}>
       <div style={{ maxWidth:960,margin:"0 auto",padding:"20px 24px",display:"flex",flexDirection:"column",gap:20 }}>
 
         {/* ── Controls ── */}
@@ -6591,7 +5809,6 @@ function ReportView({ user, appointments, hospitals, techs, assignments={}, tech
           <div style={{ display:"flex",flexWrap:"wrap",gap:10 }}>
             {[
               ["scheduled","รอตรวจ","#2563eb","#dbeafe","ti-calendar-event"],
-              ["tested","ตรวจแล้ว","#7c3aed","#ede9fe","ti-activity"],
               ["waiting_result","รอแพทย์อ่านผล","#d97706","#fef9c3","ti-clock"],
               ["result_ready","ผลออกแล้ว","#059669","#d1fae5","ti-file-check"],
               ["consulted","ฟังผลแล้ว","#166534","#dcfce7","ti-check-circle"],
@@ -6993,11 +6210,18 @@ function ReportView({ user, appointments, hospitals, techs, assignments={}, tech
 }
 
 // ── Admin Dashboard ───────────────────────────────────────────────────────────
-function AdminDashboard({ user, appointments, hospitals, techs, assignments, techRates={}, onNavigate }) {
+function AdminDashboard({ user, appointments:allAppointments, hospitals:allHospitals, techs, assignments, techRates={}, onNavigate }) {
+  // ── Dashboard แสดงเฉพาะ รพ. เดียว (BPK 8) ──
+  const bpk8 = allHospitals.find(h=>h.short==="BPK 8") || allHospitals.find(h=>h.id==="h1");
+  const isBpk8 = !!bpk8;
+  const hospitals    = isBpk8 ? allHospitals.filter(h=>h.id===bpk8.id) : allHospitals;
+  const appointments = isBpk8 ? allAppointments.filter(a=>a.hospId===bpk8.id) : allAppointments;
   const todayStr = new Date().toISOString().split("T")[0];
   const now      = new Date();
   const mo       = now.getMonth(), yr = now.getFullYear();
   const pfx      = `${yr}-${String(mo+1).padStart(2,"0")}`;
+
+  const READING_FEES = { social_security:1500, civil_servant:1500, health_insurance:2000, self_pay:2000, state_enterprise:2000, direct_billing:2000, vip:2000 };
 
   // ── Today ──
   const todayAppts = appointments.filter(a=>a.date===todayStr&&a.status!=="cancelled");
@@ -7018,15 +6242,7 @@ function AdminDashboard({ user, appointments, hospitals, techs, assignments, tec
     if(dec==="trial"||t.length>0) return "trialing";
     return "waiting";
   };
-  // ป้องกัน duplicate เช่นเดียวกับ SalesPatientView
-  const _hnWithCpapTrial = new Set(
-    appointments.filter(a=>a.status!=="cancelled"&&a.apptType==="cpap_trial").map(a=>a.hn)
-  );
-  const cpapPool = appointments.filter(a=>
-    a.status!=="cancelled" &&
-    (a.apptType==="cpap_trial" ||
-     (a.apptType==="sleep_test" && a.journeyStatus==="consulted" && !_hnWithCpapTrial.has(a.hn)))
-  );
+  const cpapPool = appointments.filter(a=>a.status!=="cancelled"&&(a.apptType==="cpap_trial"||(a.apptType==="sleep_test"&&a.journeyStatus==="consulted")));
   const cpapWaiting    = cpapPool.filter(a=>getStatus(a)==="waiting");
   const cpapTrialing   = cpapPool.filter(a=>getStatus(a)==="trialing");
   const cpapWaitingBuy = cpapPool.filter(a=>getStatus(a)==="waiting_buy");
@@ -7083,7 +6299,15 @@ function AdminDashboard({ user, appointments, hospitals, techs, assignments, tec
   );
 
   return (
-    <div style={{ flex:1,overflowY:"auto",minHeight:0,padding:20,display:"flex",flexDirection:"column",gap:14,background:T.bg }}>
+    <div style={{ flex:1,overflowY:"auto",padding:20,display:"flex",flexDirection:"column",gap:14,background:T.bg }}>
+
+      {/* ── Hospital label ── */}
+      {bpk8 && (
+        <div style={{ display:"flex",alignItems:"center",gap:8 }}>
+          <i className="ti ti-building-hospital" style={{ fontSize:16,color:T.blue }}></i>
+          <span style={{ fontSize:14,fontWeight:700,color:T.navy }}>{bpk8.name}</span>
+        </div>
+      )}
 
       {/* ── Row 1: Metric cards ── */}
       <div style={{ display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12 }}>
@@ -7207,223 +6431,6 @@ function AdminDashboard({ user, appointments, hospitals, techs, assignments, tec
   );
 }
 
-// ── CpapInfoPage — หน้าเต็มเงื่อนไข CPAP (แสดงใน sidebar tab) ─────────────
-function CpapInfoPage() {
-  const [section, setSection] = useState("eligibility");
-  const tabs = [
-    { id:"eligibility", label:"เงื่อนไขผู้ป่วย",   icon:"ti-user-check"           },
-    { id:"rates",       label:"อัตราการเบิกจ่าย", icon:"ti-currency-baht"        },
-    { id:"device",      label:"คุณสมบัติเครื่อง",  icon:"ti-device-heart-monitor" },
-    { id:"warranty",    label:"การรับประกัน",       icon:"ti-shield-check"         },
-  ];
-  return (
-    <div style={{flex:1,overflowY:"auto",minHeight:0,padding:"20px 28px",fontFamily:FONT,background:T.bg}}>
-
-      {/* Hero */}
-      <div style={{background:"linear-gradient(135deg,#0c1445,#7c3aed)",borderRadius:16,padding:"20px 24px",marginBottom:20,display:"flex",alignItems:"center",gap:16}}>
-        <div style={{width:52,height:52,borderRadius:14,background:"rgba(255,255,255,.15)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-          <i className="ti ti-file-certificate" style={{fontSize:26,color:"white"}}></i>
-        </div>
-        <div>
-          <div style={{fontSize:16,fontWeight:800,color:"white"}}>หลักเกณฑ์การเบิกจ่าย CPAP — ประกันสังคม</div>
-          <div style={{fontSize:12,color:"rgba(255,255,255,.65)",marginTop:4}}>
-            ประกาศคณะกรรมการการแพทย์ตามพระราชบัญญัติประกันสังคม
-            ลงวันที่ ๑๖ มิถุนายน พ.ศ. ๒๕๖๙ • นายสุรเดช วลีอิทธิกุล
-          </div>
-        </div>
-      </div>
-
-      {/* Tab bar */}
-      <div style={{display:"flex",gap:8,marginBottom:18}}>
-        {tabs.map(t=>{
-          const on = section===t.id;
-          return (
-            <button key={t.id} onClick={()=>setSection(t.id)}
-              style={{display:"flex",alignItems:"center",gap:7,padding:"9px 18px",fontSize:13,fontWeight:on?700:500,borderRadius:10,border:on?"2px solid #7c3aed":"1px solid #e2e8f0",background:on?"#ede9fe":"white",color:on?"#7c3aed":T.muted,cursor:"pointer",fontFamily:FONT,transition:"all .12s"}}>
-              <i className={`ti ${t.icon}`} style={{fontSize:15}}></i>{t.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ── Tab 1 ── */}
-      {section==="eligibility" && (
-        <div style={{display:"flex",flexDirection:"column",gap:14}}>
-          <div style={{padding:"12px 16px",background:"#ede9fe",borderRadius:12,border:"1px solid #a78bfa",fontSize:13,color:"#5b21b6",lineHeight:1.7}}>
-            <i className="ti ti-info-circle" style={{marginRight:8,fontSize:14}}></i>
-            ผู้ป่วยต้องผ่าน <strong>เงื่อนไขข้อใดข้อหนึ่ง</strong> และผ่านการทดลองใช้เครื่อง PAP เฉลี่ยอย่างน้อย
-            <strong> 4 ชั่วโมง/คืน เป็นระยะเวลา ≥ 1–2 สัปดาห์</strong> (เครื่องแรก) หรือ ≥ 4 สัปดาห์ (เครื่องถัดไป)
-          </div>
-
-          {[
-            {no:"๑", color:"#7c3aed", bg:"#ede9fe", border:"#a78bfa",
-              title:"Severe OSA", badge:"AHI ≥ 30 ครั้ง/ชม.",
-              desc:"มีระดับความรุนแรงของโรคหยุดหายใจขณะหลับจากการอุดกั้นระดับมาก (AHI ≥ 30 ครั้ง/ชม.)"},
-            {no:"๒", color:"#dc2626", bg:"#fee2e2", border:"#fca5a5",
-              title:"Moderate OSA + โรคร่วม", badge:"AHI 15–29 ครั้ง/ชม.",
-              desc:"ระดับปานกลาง (AHI 15–29 ครั้ง/ชม.) ร่วมกับโรคใดโรคหนึ่ง:",
-              bullets:["Stroke / โรคสมองขาดเลือด","Myocardial infarction / กล้ามเนื้อหัวใจขาดเลือด","ภาวะหัวใจล้มเหลว","Refractory HT: SBP/DBP ≥ 140/90 mmHg ขณะรับยาลดความดันโลหิต ≥ 3 กลุ่ม"]},
-          ].map(item=>(
-            <div key={item.no} style={{padding:"16px 18px",background:item.bg,borderRadius:14,border:`1.5px solid ${item.border}`}}>
-              <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:8}}>
-                <div style={{width:36,height:36,borderRadius:10,background:item.color,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                  <span style={{fontSize:16,fontWeight:800,color:"white"}}>{item.no}</span>
-                </div>
-                <div>
-                  <div style={{fontSize:14,fontWeight:700,color:item.color}}>{item.title}</div>
-                  <span style={{fontSize:11,padding:"2px 10px",borderRadius:20,background:item.color,color:"white",fontWeight:600}}>{item.badge}</span>
-                </div>
-              </div>
-              <div style={{fontSize:13,color:item.color,lineHeight:1.7}}>{item.desc}</div>
-              {item.bullets&&<ul style={{margin:"8px 0 0",padding:"0 0 0 20px",fontSize:13,color:item.color,lineHeight:1.9}}>{item.bullets.map((b,i)=><li key={i}>{b}</li>)}</ul>}
-            </div>
-          ))}
-
-          <div style={{padding:"12px 16px",background:"#f0f9ff",borderRadius:12,border:"1px solid #bae6fd",fontSize:12,color:"#0369a1",lineHeight:1.8}}>
-            <div style={{fontWeight:700,marginBottom:4}}>📋 เงื่อนไขการต่ออายุ (ข้อ ๒ ในตาราง)</div>
-            ใช้เครื่องเฉลี่ย <strong>≥ 4 ชม./วัน ≥ 70% ของระยะเวลา</strong> อย่างน้อย 3 เดือน
-            พร้อมเอกสารยืนยันจากเครื่อง
-          </div>
-        </div>
-      )}
-
-      {/* ── Tab 2 ── */}
-      {section==="rates" && (
-        <div style={{display:"flex",flexDirection:"column",gap:14}}>
-          <div style={{padding:"12px 16px",background:"#f0fdf4",borderRadius:12,border:"1px solid #86efac",fontSize:13,color:"#166534",lineHeight:1.7}}>
-            <i className="ti ti-currency-baht" style={{marginRight:8,fontSize:14}}></i>
-            อัตราที่สำนักงานประกันสังคมกำหนด — สถานพยาบาลเบิกได้ <strong>ไม่เกิน</strong>อัตราต่อไปนี้
-          </div>
-          {[
-            {code:"–",    label:"PSG ชนิดที่ ๑", sub:"มีเจ้าหน้าที่เฝ้าติดตามขณะตรวจทั้งคืน", price:"7,000 บาท", color:"#1e40af", bg:"#dbeafe", border:"#93c5fd", icon:"ti-stethoscope"},
-            {code:"–",    label:"PSG ชนิดที่ ๒", sub:"ไม่มีเจ้าหน้าที่เฝ้าติดตาม", price:"6,000 บาท", color:"#7c3aed", bg:"#ede9fe", border:"#a78bfa", icon:"ti-stethoscope"},
-            {code:"๓๐๑๒", label:"เครื่อง PAP + อุปกรณ์เสริม", sub:"ต่อชุด — รวมตัวเครื่อง ท่อต่อ อุปกรณ์ครบถ้วน พร้อมใช้งาน", price:"20,000 บาท", color:"#059669", bg:"#d1fae5", border:"#6ee7b7", icon:"ti-device-heart-monitor"},
-            {code:"๓๐๑๓", label:"หน้ากากครอบจมูก/ปาก", sub:"ต่อชิ้น (ครั้งที่ ๒ เป็นต้นไป — ใช้อยู่ชำรุด/ใช้งานไม่ได้ ≤ 1 ชิ้น/ปี)", price:"4,000 บาท", color:"#d97706", bg:"#fef9c3", border:"#fde047", icon:"ti-shield"},
-          ].map((r,i)=>(
-            <div key={i} style={{display:"flex",alignItems:"center",gap:16,padding:"16px 18px",background:r.bg,borderRadius:14,border:`1.5px solid ${r.border}`}}>
-              <div style={{width:44,height:44,borderRadius:12,background:r.color,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                <i className={`ti ${r.icon}`} style={{fontSize:20,color:"white"}}></i>
-              </div>
-              <div style={{flex:1}}>
-                {r.code!=="–" && <div style={{fontSize:10,color:r.color,fontWeight:600,marginBottom:2}}>รหัส {r.code}</div>}
-                <div style={{fontSize:14,fontWeight:700,color:r.color}}>{r.label}</div>
-                <div style={{fontSize:12,color:r.color,opacity:.8,marginTop:2,lineHeight:1.5}}>{r.sub}</div>
-              </div>
-              <div style={{textAlign:"right",flexShrink:0}}>
-                <div style={{fontSize:20,fontWeight:800,color:r.color}}>{r.price.split(" ")[0]}</div>
-                <div style={{fontSize:11,color:r.color,opacity:.7}}>บาท</div>
-              </div>
-            </div>
-          ))}
-          <div style={{padding:"12px 16px",background:"#fff7ed",borderRadius:12,border:"1px solid #fed7aa",fontSize:12,color:"#92400e",lineHeight:1.7}}>
-            <i className="ti ti-alert-triangle" style={{marginRight:6,fontSize:13,color:"#d97706"}}></i>
-            <strong>หมายเหตุ:</strong> ค่ากรองอากาศ (Filter), กระดาษกรอง และแผ่นกรองฟองน้ำ
-            รวมอยู่ในค่าบริการของสถานพยาบาลแล้ว ไม่เบิกแยก
-          </div>
-        </div>
-      )}
-
-      {/* ── Tab 3 ── */}
-      {section==="device" && (
-        <div style={{display:"flex",flexDirection:"column",gap:14}}>
-          <div style={{fontSize:14,fontWeight:700,color:T.navy}}>คุณสมบัติเครื่องอัดอากาศแรงดันบวก (PAP)</div>
-          {[
-            "สถานพยาบาลต้องจัดหาเครื่องที่มีการรับประกันตัวเครื่อง ≥ 5 ปี หากชำรุดสถานพยาบาลต้องดำเนินการซ่อม/เปลี่ยนเครื่องให้ผู้ประกันตน",
-            "ต้องเป็นเครื่องที่ผ่านการรับรองคุณภาพมาตรฐานจากสำนักงานคณะกรรมการอาหารและยา (อย.)",
-            "เป็นเครื่องอัดอากาศแรงดันบวก ระดับแรงดัน 1 ระดับ (CPAP) หรือ 2 ระดับ (BiPAP) หรือแบบอัตโนมัติ (Auto CPAP/APAP)",
-            "สามารถคำนวณและออกบันทึกการใช้เครื่องขณะให้รักษาด้วยแรงดันบวกเป็นร้อยละของจำนวนวันที่ใช้เฉลี่ย ≥ 4 ชม./วัน ต่อเนื่อง ≥ 1 ปี",
-            "บริษัทที่จำหน่ายเครื่องต้องมีระบบติดตามผลและให้ความรู้แก่ผู้ประกันตน (PAP Education)",
-          ].map((txt,i)=>(
-            <div key={i} style={{display:"flex",gap:12,padding:"12px 16px",background:"#f8fafc",borderRadius:12,border:"1px solid #e2e8f0"}}>
-              <div style={{width:28,height:28,borderRadius:8,background:"#7c3aed",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1}}>
-                <span style={{fontSize:13,fontWeight:700,color:"white"}}>{i+1}</span>
-              </div>
-              <div style={{fontSize:13,color:T.ink,lineHeight:1.7}}>{txt}</div>
-            </div>
-          ))}
-          <div style={{fontSize:14,fontWeight:700,color:T.navy,marginTop:4}}>คุณสมบัติแพทย์ผู้สั่งใช้เครื่อง PAP</div>
-          {[
-            "อายุรแพทย์/กุมารแพทย์โรคระบบการหายใจและภาวะวิกฤตฯ สาขาประสาทวิทยา",
-            "แพทย์ผู้เชี่ยวชาญโสต ศอ นาสิก อายุรแพทย์สาขาประสาทวิทยา",
-            "จิตแพทย์การนอนหลับ",
-          ].map((txt,i)=>(
-            <div key={i} style={{display:"flex",gap:12,padding:"10px 16px",background:"#faf5ff",borderRadius:10,border:"0.5px solid #ddd6fe"}}>
-              <i className="ti ti-stethoscope" style={{fontSize:16,color:"#7c3aed",flexShrink:0,marginTop:2}}></i>
-              <div style={{fontSize:13,color:"#5b21b6",lineHeight:1.6}}>{txt}</div>
-            </div>
-          ))}
-          <div style={{padding:"12px 16px",background:"#f0fdf4",borderRadius:12,border:"1px solid #86efac",fontSize:12,color:"#166534",lineHeight:1.7}}>
-            <i className="ti ti-shield-check" style={{marginRight:6,fontSize:13}}></i>
-            <strong>กรณีไม่มีแพทย์เฉพาะทาง:</strong> แพทย์สาขาใกล้เคียงสามารถส่งตรวจได้ตามความเหมาะสม
-            (อายุรแพทย์โรคระบบการหายใจฯ, กุมารแพทย์โรคระบบการหายใจฯ, โสต ศอ นาสิก)
-          </div>
-        </div>
-      )}
-
-      {/* ── Tab 4: การรับประกัน ── */}
-      {section==="warranty" && (
-        <div style={{display:"flex",flexDirection:"column",gap:14}}>
-          <div style={{padding:"14px 18px",background:"#f0fdf4",borderRadius:14,border:"1px solid #86efac",display:"flex",alignItems:"center",gap:14}}>
-            <div style={{width:48,height:48,borderRadius:12,background:"#059669",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-              <i className="ti ti-shield-check" style={{fontSize:24,color:"white"}}></i>
-            </div>
-            <div>
-              <div style={{fontSize:14,fontWeight:700,color:"#065f46"}}>บริษัท สามเอ็น จำกัด รับประกันเครื่อง CPAP/BiPAP</div>
-              <div style={{fontSize:13,color:"#059669",marginTop:2}}>ระยะเวลา <strong>5 ปี</strong> นับจากวันส่งมอบเครื่อง</div>
-            </div>
-          </div>
-
-          {[
-            {icon:"ti-circle-check",color:"#059669",bg:"#d1fae5",border:"#6ee7b7",title:"ขอบเขตที่ครอบคลุม",items:[
-              "ความบกพร่องจากกระบวนการผลิต หรือชิ้นส่วนภายในผิดปกติ",
-              "เฉพาะตัวเครื่องอัดอากาศแรงดันบวก ไม่รวม Humidifier, ท่อลม, หน้ากาก, filter",
-              "การใช้งานเฉลี่ยไม่เกิน 12 ชม./วัน เพื่อรักษาภาวะหยุดหายใจขณะหลับ",
-            ]},
-            {icon:"ti-circle-x",color:"#dc2626",bg:"#fee2e2",border:"#fca5a5",title:"ขอบเขตที่ไม่ครอบคลุม",items:[
-              "การเสื่อมสภาพตามอายุ เช่น เสียงลม เสียงจากการหายใจ",
-              "น้ำหรือของเหลวเข้าเครื่อง / เครื่องตกหล่นหรือถูกกระแทก",
-              "แมลง ฝุ่น หรือสิ่งแปลกปลอมเข้าเครื่อง",
-              "ใช้อุปกรณ์ไม่ได้มาตรฐานผู้ผลิต หรือผิดวัตถุประสงค์",
-              "แกะ ดัดแปลง หรือซ่อมโดยผู้ไม่ได้รับอนุญาต",
-              "โอนสิทธิ์ให้บุคคลอื่น (สิทธิ์เฉพาะตัวผู้ป่วย)",
-              "เหตุสุดวิสัย: ไฟฟ้ากระชาก น้ำท่วม ฟ้าผ่า อัคคีภัย",
-            ]},
-            {icon:"ti-alert-triangle",color:"#d97706",bg:"#fef9c3",border:"#fde047",title:"เงื่อนไขสำคัญที่ต้องปฏิบัติ",items:[
-              "นำเครื่องตรวจเช็ค/บำรุงรักษาอย่างน้อย ปีละ 1 ครั้ง (หากไม่ทำ → สิ้นสุดการรับประกันทันที)",
-              "ติดตามผลการรักษากับสถานพยาบาลที่ใช้สิทธิ์ต่อเนื่อง",
-              "เครื่องต้องมีข้อมูลการใช้งาน (Usage Data) ที่ตรวจสอบได้",
-              "แสดงหลักฐานยืนยันตัวตนทุกครั้งที่นำเครื่องเข้ารับบริการ",
-              "ใช้งานอุปกรณ์ตามมาตรฐานผู้ผลิตเท่านั้น",
-            ]},
-          ].map((sec,i)=>(
-            <div key={i} style={{padding:"16px 18px",background:sec.bg,borderRadius:14,border:`1.5px solid ${sec.border}`}}>
-              <div style={{fontSize:14,fontWeight:700,color:sec.color,display:"flex",alignItems:"center",gap:8,marginBottom:10}}>
-                <i className={`ti ${sec.icon}`} style={{fontSize:16}}></i>{sec.title}
-              </div>
-              <ul style={{margin:0,padding:"0 0 0 18px",fontSize:13,color:sec.color,lineHeight:2,opacity:.9}}>
-                {sec.items.map((it,j)=><li key={j}>{it}</li>)}
-              </ul>
-            </div>
-          ))}
-
-          <div style={{padding:"14px 18px",background:"#f8fafc",borderRadius:12,border:"1px solid #e2e8f0",fontSize:12,color:"#475569",lineHeight:1.8}}>
-            <div style={{fontWeight:700,color:"#334155",marginBottom:6}}>ขอบเขตการให้บริการตามการรับประกัน</div>
-            การรับประกันครอบคลุมเฉพาะการ<strong>ตรวจสอบ ซ่อมแซม หรือเปลี่ยนชิ้นส่วน</strong>เท่านั้น
-            <strong> ไม่รวม</strong> ค่าเดินทาง ค่าขนส่งเครื่อง ค่าเช่าเครื่องทดแทน หรือความเสียหายทางอ้อมใดๆ
-            เว้นแต่มีข้อตกลงเป็นลายลักษณ์อักษรกับสถานพยาบาล
-          </div>
-          <div style={{padding:"12px 16px",background:"#eff6ff",borderRadius:12,border:"1px solid #bfdbfe",fontSize:12,color:"#1e40af",lineHeight:1.7}}>
-            <i className="ti ti-info-circle" style={{marginRight:6,fontSize:13}}></i>
-            <strong>สำหรับสถานพยาบาล:</strong> กรุณาแจ้งและอธิบายหลักเกณฑ์การรับประกันแก่ผู้ประกันตน
-            <strong>ก่อนส่งมอบเครื่อง</strong> เมื่อแจ้งแล้วถือว่าผู้ประกันตนได้รับทราบและยอมรับเงื่อนไขแล้ว
-          </div>
-        </div>
-      )}
-
-    </div>
-  );
-}
-
 // ── App ───────────────────────────────────────────────────────────────────────
 export default function App() {
   // ── Load Google Fonts safely after mount ──
@@ -7441,60 +6448,48 @@ export default function App() {
   const [user,setUser]           = useState(null);
   const [tab,setTab]             = useState("summary");
   const [appts,setAppts]         = useState(saved?.appts      || []);
-  const [hospitals,setHospitals] = useState((saved?.hospitals || INIT_HOSPITALS).map(h=>({pin:"",...h})));
-  const [techs,setTechs]         = useState(saved?.techs      || INIT_TECHS);
+  const [hospitals,setHospitals] = useState((saved?.hospitals || INIT_HOSPITALS).filter(h=>h.id!=="h9"));
+  const migrateTechs = (list) => {
+    const base = (list||INIT_TECHS).filter(t=>t.id!=="st3"); // เอาแอนออก
+    const merged = base.map(t=>{ const d=INIT_TECHS.find(x=>x.id===t.id); return { empId:d?.empId||"", pin:DEFAULT_TECH_PIN, ...t, empId:t.empId||d?.empId||"" }; });
+    INIT_TECHS.forEach(d=>{ if(!merged.some(t=>t.id===d.id)) merged.push({...d}); });
+    return merged;
+  };
+  const [techs,setTechs]         = useState(migrateTechs(saved?.techs));
   const [assignments,setAssign]  = useState(saved?.assignments|| SAMPLE_ASSIGNMENTS);
   const [checkins,setCheckins]   = useState(saved?.checkins   || SAMPLE_CHECKINS);
   const [dayBlocks,setDayBlocks]           = useState(saved?.dayBlocks        || {});
   const [companyHolidays,setCompanyHolidays] = useState(saved?.companyHolidays || []);
   const [techRates,setTechRates] = useState(saved?.techRates  || {});
   const [salesList,setSalesList] = useState(saved?.salesList  || INIT_SALES);
-  const [staffPins, setStaffPins] = useState(saved?.staffPins || { admin:"330011", tech:"330022", sales:"330033" });
   const [lastSaved, setLastSaved]= useState(saved ? new Date().toISOString() : null);
 
-  // โหลด SheetJS สำหรับ Excel import
-  useEffect(()=>{
-    if(!window._XLSX) {
-      const s = document.createElement("script");
-      s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
-      s.onload = () => { window._XLSX = window.XLSX; };
-      document.head.appendChild(s);
-    }
-  }, []);
-
-  // ── useRef เก็บค่าล่าสุดทุก state เพื่อแก้ stale closure ใน saveToLocal ──
-  const stateRef = useRef({});
-  stateRef.current = { appts, hospitals, techs, assignments, checkins, dayBlocks, companyHolidays, techRates, salesList, staffPins };
-
   // ── Auto-save to localStorage on every state change ──
-  const saveToLocal = (patch) => {
+  const saveToLocal = (data) => {
     try {
-      // merge ค่าปัจจุบันทั้งหมดจาก ref + patch ที่เพิ่งเปลี่ยน → ไม่มี stale closure
-      const merged = { ...stateRef.current, ...patch };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...merged, exportedAt: new Date().toISOString(), version:1 }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...data, exportedAt: new Date().toISOString(), version:1 }));
       setLastSaved(new Date().toISOString());
     } catch(e) { console.warn("localStorage full:", e); }
   };
 
-  // wrap setters to also persist — ส่งแค่ key ที่เปลี่ยน saveToLocal จะ merge กับ stateRef เอง
-  const setApptsSave   = (fn) => { setAppts(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts:next }); return next; }); };
-  const setHospsSave   = (fn) => { setHospitals(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ hospitals:next }); return next; }); };
-  const setTechsSave   = (fn) => { setTechs(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ techs:next }); return next; }); };
-  const setAssignSave  = (fn) => { setAssign(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ assignments:next }); return next; }); };
-  const setCheckinSave = (fn) => { setCheckins(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ checkins:next }); return next; }); };
-  const setBlocksSave  = (fn) => { setDayBlocks(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ dayBlocks:next }); return next; }); };
-  const setRatesSave   = (fn) => { setTechRates(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ techRates:next }); return next; }); };
-  const setSalesSave   = (fn) => { setSalesList(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ salesList:next }); return next; }); };
+  // wrap setters to also persist
+  const setApptsSave   = (fn) => { setAppts(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts:next, hospitals, techs, assignments, checkins, dayBlocks, techRates }); return next; }); };
+  const setHospsSave   = (fn) => { setHospitals(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts, hospitals:next, techs, assignments, checkins, dayBlocks, techRates }); return next; }); };
+  const setTechsSave   = (fn) => { setTechs(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts, hospitals, techs:next, assignments, checkins, dayBlocks, techRates }); return next; }); };
+  const setAssignSave  = (fn) => { setAssign(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts, hospitals, techs, assignments:next, checkins, dayBlocks, techRates }); return next; }); };
+  const setCheckinSave = (fn) => { setCheckins(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts, hospitals, techs, assignments, checkins:next, dayBlocks, techRates }); return next; }); };
+  const setBlocksSave  = (fn) => { setDayBlocks(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts, hospitals, techs, assignments, checkins, dayBlocks:next, techRates }); return next; }); };
+  const setRatesSave   = (fn) => { setTechRates(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts, hospitals, techs, assignments, checkins, dayBlocks, techRates:next, salesList }); return next; }); };
+  const setSalesSave   = (fn) => { setSalesList(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ appts, hospitals, techs, assignments, checkins, dayBlocks, techRates, salesList:next }); return next; }); };
 
   // ── Import handler ──
   const handleImport = (data) => {
     setAppts(data.appts || []);
-    setHospitals((data.hospitals || INIT_HOSPITALS).map(h=>({pin:"",...h})));
-    setTechs(data.techs || INIT_TECHS);
+    setHospitals((data.hospitals || INIT_HOSPITALS).filter(h=>h.id!=="h9"));
+    setTechs(migrateTechs(data.techs));
     setAssign(data.assignments || {});
     setCheckins(data.checkins || {});
     setDayBlocks(data.dayBlocks || {});
-    setCompanyHolidays(data.companyHolidays || []);
     setTechRates(data.techRates || {});
     setSalesList(data.salesList || INIT_SALES);
     saveToLocal(data);
@@ -7511,13 +6506,11 @@ export default function App() {
   const tabs = [
     // Paste — Sleep Test รพ. เท่านั้น (ไม่ใช่ CPAP-only)
     ...(isAdmin ? [{ id:"dashboard", label:"Dashboard", icon:"ti-dashboard" }] : []),
-
+    ...((isAdmin || (isHospital && !isCpapOnly)) ? [{ id:"paste",    label:"วางจาก Line",    icon:"ti-brand-line"        }] : []),
     // รายเดือน — Sleep Test รพ. เท่านั้น
     ...((isAdmin || isTech || (isHospital && !isCpapOnly)) ? [{ id:"summary", label:"รายเดือน", icon:"ti-layout-list" }] : []),
     // ค้นหา — ทุก role
     { id:"search",    label:"ค้นหา",           icon:"ti-search"            },
-    // เงื่อนไข CPAP — ทุก role เห็น
-    { id:"cpapinfo",  label:"เงื่อนไข CPAP",   icon:"ti-file-certificate"  },
     // CPAP Sales — Admin, Sales, CPAP-only รพ.
     ...(isSales||isAdmin||(isHospital&&isCpapOnly) ? [{ id:"cpapsales", label:"CPAP Sales", icon:"ti-device-heart-monitor"}] : []),
     // รายงาน — ไม่ใช่ CPAP-only รพ. (CPAP-only ไม่มี PSG report)
@@ -7529,13 +6522,12 @@ export default function App() {
     ...(isAdmin ? [
       { id:"hospitals", label:"โรงพยาบาล",    icon:"ti-building-hospital" },
       { id:"techs",     label:"Sleep Tech",    icon:"ti-stethoscope"       },
-      { id:"staffpins",  label:"ตั้งค่า PIN",    icon:"ti-lock-cog"          },
     ] : []),
   ];
 
-  if(!user) return <LoginScreen hospitals={hospitals} staffPins={staffPins} onLogin={u=>{ setUser(u); const h=hospitals.find(x=>x.id===u.hospId); setTab(u.role==="admin"?"dashboard":u.role==="tech"?"schedule":u.role==="sales"?"cpapsales":(h?.cpapOnly?"cpapsales":"summary")); }} />;
+  if(!user) return <LoginScreen hospitals={hospitals} techs={techs} onLogin={u=>{ setUser(u); const h=hospitals.find(x=>x.id===u.hospId); setTab(u.role==="admin"?"dashboard":u.role==="tech"?"schedule":u.role==="sales"?"cpapsales":(h?.cpapOnly?"cpapsales":"summary")); }} />;
 
-  const totalVisible = appts.filter(a=>(user.role==="hospital" ? a.hospId===user.hospId : true) && a.status!=="cancelled").length;
+  const totalVisible = appts.filter(a=>user.role==="hospital"?a.hospId===user.hospId:true && a.status!=="cancelled").length;
   const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
   const todayAppts = appts.filter(a=>a.date===todayStr && (user.role==="hospital"?a.hospId===user.hospId:true) && a.status!=="cancelled").length;
@@ -7560,14 +6552,8 @@ export default function App() {
               <div style={{ position:"absolute", bottom:0, left:0, right:0, background:"rgba(0,0,0,.45)", fontSize:7, color:"rgba(255,255,255,.7)", textAlign:"center", padding:"2px 0", fontFamily:"inherit", letterSpacing:".02em" }}>LOGO</div>
             </div>
             <div>
-              <div style={{ fontSize:15, fontWeight:800, color:"white", letterSpacing:"-0.02em" }}>
-                {isHospital
-                  ? (hospitals.find(h=>h.id===user.hospId)?.name || "3N Sleep Care")
-                  : "3N Sleep Care"}
-              </div>
-              <div style={{ fontSize:10, color:"rgba(255,255,255,.4)", marginTop:2 }}>
-                {isHospital ? "ระบบการนัดหมายตรวจการนอนหลับ" : "Sleep Healthcare & Respiratory Care"}
-              </div>
+              <div style={{ fontSize:15, fontWeight:800, color:"white", letterSpacing:"-0.02em" }}>3N Sleep Care</div>
+              <div style={{ fontSize:10, color:"rgba(255,255,255,.4)", marginTop:2 }}>Sleep Healthcare & Respiratory Care</div>
             </div>
           </div>
         </div>
@@ -7588,7 +6574,7 @@ export default function App() {
 
         {/* Nav */}
         <div style={{ fontSize:10, color:"rgba(255,255,255,.3)", fontWeight:600, textTransform:"uppercase", letterSpacing:".08em", padding:"0 20px 8px" }}>เมนู</div>
-        <nav style={{ padding:"0 10px", flex:1, minHeight:0, overflowY:"auto" }}>
+        <nav style={{ padding:"0 10px", flex:1, overflowY:"auto" }}>
           {tabs.map(t=>{ const on=tab===t.id; return (
             <div key={t.id} onClick={()=>setTab(t.id)} style={{ display:"flex", alignItems:"center", gap:11, padding:"12px 14px", borderRadius:12, fontSize:14, color: on?"white":"rgba(255,255,255,.55)", background: on?"rgba(255,255,255,.12)":"transparent", cursor:"pointer", marginBottom:3, fontWeight: on?700:400, transition:"all .15s", letterSpacing:"0.01em" }}>
               <div style={{ width:34, height:34, borderRadius:9, background: on?"rgba(255,255,255,.15)":"transparent", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, transition:"all .15s" }}>
@@ -7621,6 +6607,20 @@ export default function App() {
                 <div style={{ fontSize:11, color:"rgba(255,255,255,.4)", marginTop:1 }}>{user.role==="admin"?"Admin 3N":user.role==="tech"?"Sleep Tech":"โรงพยาบาล"}</div>
               </div>
             </div>
+            {user.role==="tech" && (
+              <button onClick={()=>{
+                  const me=techs.find(t=>t.id===user.id); if(!me) return;
+                  const cur=window.prompt("รหัสผ่านปัจจุบัน"); if(cur===null) return;
+                  if(cur!==(me.pin||DEFAULT_TECH_PIN)) { window.alert("รหัสผ่านปัจจุบันไม่ถูกต้อง"); return; }
+                  const n1=window.prompt("รหัสผ่านใหม่ (อย่างน้อย 4 ตัว)"); if(n1===null) return;
+                  if(n1.length<4) { window.alert("รหัสผ่านสั้นเกินไป"); return; }
+                  const n2=window.prompt("พิมพ์รหัสผ่านใหม่อีกครั้ง"); if(n2!==n1) { window.alert("รหัสผ่านไม่ตรงกัน"); return; }
+                  setTechsSave(p=>p.map(t=>t.id===me.id?{...t,pin:n1}:t)); window.alert("เปลี่ยนรหัสผ่านแล้ว");
+                }}
+                style={{ width:"100%", padding:"8px", fontSize:12, borderRadius:9, border:"0.5px solid rgba(255,255,255,.15)", background:"transparent", color:"rgba(255,255,255,.7)", cursor:"pointer", fontFamily:FONT, fontWeight:500, marginBottom:6 }}>
+                <i className="ti ti-key" style={{ marginRight:6 }}></i>เปลี่ยนรหัสผ่าน
+              </button>
+            )}
             <button onClick={()=>setUser(null)} style={{ width:"100%", padding:"8px", fontSize:12, borderRadius:9, border:"0.5px solid rgba(255,255,255,.15)", background:"transparent", color:"rgba(255,255,255,.5)", cursor:"pointer", fontFamily:FONT, fontWeight:500, display:"flex", alignItems:"center", justifyContent:"center", gap:6 }}>
               <i className="ti ti-logout" style={{ fontSize:14 }}></i> ออกจากระบบ
             </button>
@@ -7635,7 +6635,7 @@ export default function App() {
         <div style={{ padding:"14px 24px", background:T.card, borderBottom:`1px solid ${T.line}`, display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0 }}>
           <div>
             <div style={{ fontSize:20, fontWeight:800, color:T.navy, letterSpacing:"-0.02em" }}>
-              {tab==="dashboard"?"Dashboard — ภาพรวม 3N Sleep Care":tab==="summary"?"ตารางนัดหมายรายเดือน":tab==="search"?"ค้นหาผู้ป่วย":tab==="cpapinfo"?"เงื่อนไขการเบิกจ่าย CPAP — ประกันสังคม":tab==="cpapsales"?(isCpapOnly?"สถานะ CPAP ผู้ป่วย":"CPAP Sales — รายชื่อผู้ป่วย"):tab==="report"?"รายงานสรุป":tab==="sales"?"Sale Report 3N":tab==="schedule"?"ตารางเวร Sleep Tech":tab==="techcal"?"ปฏิทิน Sleep Technician":tab==="hospitals"?"จัดการโรงพยาบาล":tab==="staffpins"?"ตั้งค่า PIN เจ้าหน้าที่":"จัดการ Sleep Technician"}
+              {tab==="dashboard"?"Dashboard — ภาพรวม 3N Sleep Care":tab==="paste"?"วางนัดหมายจาก Line":tab==="summary"?"ตารางนัดหมายรายเดือน":tab==="search"?"ค้นหาผู้ป่วย":tab==="cpapsales"?(isCpapOnly?"สถานะ CPAP ผู้ป่วย":"CPAP Sales — รายชื่อผู้ป่วย"):tab==="report"?"รายงานสรุป":tab==="sales"?"Sale Report 3N":tab==="schedule"?"ตารางเวร Sleep Tech":tab==="techcal"?"ปฏิทิน Sleep Technician":tab==="hospitals"?"จัดการโรงพยาบาล":"จัดการ Sleep Technician"}
             </div>
             <div style={{ fontSize:13, color:T.muted, marginTop:2 }}>
               {user.role==="admin"?"3N Admin — เข้าถึงทุก รพ.":user.role==="tech"?"Sleep Tech — ดูตารางและยืนยันเวร":`${hospitals.find(h=>h.id===user.hospId)?.name||""}`}
@@ -7646,7 +6646,7 @@ export default function App() {
               <DataManager
                 appts={appts} hospitals={hospitals} techs={techs}
                 assignments={assignments} checkins={checkins} dayBlocks={dayBlocks}
-                techRates={techRates} salesList={salesList} companyHolidays={companyHolidays}
+                techRates={techRates}
                 onImport={handleImport}
               />
             )}
@@ -7655,17 +6655,16 @@ export default function App() {
         </div>
         <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, overflow:"hidden" }}>
           {tab==="dashboard"  && <AdminDashboard    user={user} appointments={appts} hospitals={hospitals} techs={techs} assignments={assignments} techRates={techRates} onNavigate={setTab} />}
+          {tab==="paste"     && <PasteView         user={user} hospitals={hospitals} setAppointments={setApptsSave} />}
           {tab==="summary"   && <MonthlySummary    user={user} appointments={appts} setAppointments={setApptsSave} hospitals={hospitals} techs={techs} assignments={assignments} setAssignments={setAssignSave} checkins={checkins} setCheckins={setCheckinSave} dayBlocks={dayBlocks} setDayBlocks={setBlocksSave} companyHolidays={companyHolidays} setCompanyHolidays={setCompanyHolidays} salesList={salesList} />}
           {tab==="search"    && <SearchView        user={user} appointments={appts} hospitals={hospitals} />}
-          {tab==="cpapinfo"  && <CpapInfoPage />}
           {tab==="cpapsales" && <SalesPatientView  user={user} appointments={appts} hospitals={hospitals} setAppointments={setApptsSave} salesList={salesList} isCpapOnlyHosp={isCpapOnly} />}
           {tab==="report"    && <ReportView        user={user} appointments={appts} hospitals={hospitals} techs={techs} assignments={assignments} techRates={techRates} />}
           {tab==="sales"     && <SalesView         user={user} appointments={appts} hospitals={hospitals} salesList={salesList} setAppointments={setApptsSave} />}
-          {tab==="schedule"  && <TechScheduleView  user={user} techs={techs} appointments={appts} hospitals={hospitals} assignments={assignments} checkins={checkins} setCheckins={setCheckinSave} />}
+          {tab==="schedule"  && <TechScheduleView  user={user} techs={techs} appointments={appts} hospitals={hospitals} assignments={assignments} setAssignments={setAssignSave} checkins={checkins} setCheckins={setCheckinSave} />}
           {tab==="techcal"   && <TechCalendarView  user={user} techs={techs} appointments={appts} hospitals={hospitals} assignments={assignments} />}
           {tab==="hospitals" && <ManageHospitals   hospitals={hospitals} setHospitals={setHospsSave} />}
           {tab==="techs"     && <ManageTechs       techs={techs} setTechs={setTechsSave} techRates={techRates} setTechRates={setRatesSave} salesList={salesList} setSalesList={setSalesSave} />}
-          {tab==="staffpins" && <StaffPinSettings staffPins={staffPins} setStaffPins={(p)=>{ setStaffPins(p); saveToLocal({staffPins:p}); }} />}
         </div>
       </div>
     </div>
