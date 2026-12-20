@@ -65,9 +65,9 @@ const INIT_TECHS = [
 ];
 
 const INIT_USERS = [
-  { id:"admin",  name:"3N Admin",           role:"admin",  hospId:null, pin:"330011"  },
-  { id:"tech",   name:"3N Sleep Technician",role:"tech",   hospId:null, pin:"330022"  },
-  { id:"sales",  name:"3N Sales / ฝ่ายขาย", role:"sales",  hospId:null, pin:"330033"  },
+  { id:"admin",  name:"3N Admin",           role:"admin",  hospId:null },
+  { id:"tech",   name:"3N Sleep Technician",role:"tech",   hospId:null },
+  { id:"sales",  name:"3N Sales / ฝ่ายขาย", role:"sales",  hospId:null },
   // รพ. Sleep Test + CPAP
   { id:"h1",     name:"รพ. บางปะกอก 8",         role:"hospital", hospId:"h1"  },
   { id:"h4",     name:"รพ. ราษฎร์บูรณะ",        role:"hospital", hospId:"h4"  },
@@ -233,13 +233,23 @@ const IllustrationCalendar = () => (
 );
 
 // ── Login ─────────────────────────────────────────────────────────────────────
-function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"330011",tech:"330022",sales:"330033"} }) {
+function LoginScreen({ onLogin, cloudLogin, hospitals=INIT_HOSPITALS }) {
   const [sel,       setSel]       = useState(null);
   const [tab,       setTab]       = useState("staff");
   const [q,         setQ]         = useState("");
   const [pinInput,  setPinInput]  = useState("");
   const [pinError,  setPinError]  = useState(false);
   const [showPin,   setShowPin]   = useState(false);
+  const [busy,      setBusy]      = useState(false);
+  const [errMsg,    setErrMsg]    = useState("");
+  const doLogin = async (u) => {
+    if(!u || busy || pinInput.length<4) return;
+    setBusy(true); setErrMsg("");
+    const msg = await cloudLogin(u, pinInput);   // null = สำเร็จ
+    setBusy(false);
+    if(msg===null) { onLogin(u); }
+    else { setPinError(true); setErrMsg(msg); setPinInput(""); }
+  };
 
   const staff = INIT_USERS.filter(u=>u.role!=="hospital");
   // Generate hospital users dynamically from current hospitals list
@@ -377,8 +387,7 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
             const selUser = sel ? (INIT_USERS.find(x=>x.id===sel) || hospUsers.find(x=>x.id===sel)) : null;
             const selHosp = selUser?.role==="hospital" ? hospitals.find(h=>h.id===selUser.hospId) : null;
             // staff ใช้ pin จาก INIT_USERS, รพ. ใช้ pin จาก hospitals
-            const userPin = selUser?.role==="hospital" ? selHosp?.pin : selUser?.pin;
-            const needPin = userPin && userPin.length>=4;
+            const needPin = !!selUser;
             const pinOwnerName = selUser?.role==="hospital" ? selHosp?.name : selUser?.name;
             return needPin ? (
               <div style={{ marginTop:14, display:"flex", flexDirection:"column", gap:8 }}>
@@ -391,10 +400,7 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
                     type={showPin?"text":"password"}
                     value={pinInput}
                     onChange={e=>{ setPinInput(e.target.value.slice(0,20)); setPinError(false); }}
-                    onKeyDown={e=>{ if(e.key==="Enter" && pinInput.length>=4) {
-                      if(pinInput===userPin){ onLogin(selUser); }
-                      else { setPinError(true); setPinInput(""); }
-                    }}}
+                    onKeyDown={e=>{ if(e.key==="Enter") doLogin(selUser); }}
                     placeholder="กรอก PIN"
                     maxLength={20}
                     style={{ width:"100%", padding:"12px 42px 12px 14px", fontSize:18, letterSpacing:8, border:`2px solid ${pinError?"#fca5a5":pinInput.length>=4?"#7c3aed":"#e2e8f0"}`, borderRadius:12, outline:"none", fontFamily:"monospace", boxSizing:"border-box", background:pinError?"#fef2f2":"white", color:T.navy, textAlign:"center" }}
@@ -407,7 +413,7 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
                 {pinError && (
                   <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:14, color:"#dc2626", padding:"8px 12px", background:"#fef2f2", borderRadius:8, border:"0.5px solid #fecaca" }}>
                     <i className="ti ti-alert-triangle" style={{ fontSize:14 }}></i>
-                    PIN ไม่ถูกต้อง กรุณาลองใหม่
+                    {errMsg || "PIN ไม่ถูกต้อง กรุณาลองใหม่"}
                   </div>
                 )}
               </div>
@@ -418,21 +424,12 @@ function LoginScreen({ onLogin, hospitals=INIT_HOSPITALS, staffPins={admin:"3300
           <button onClick={()=>{
               if(!sel) return;
               const u = INIT_USERS.find(x=>x.id===sel) || hospUsers.find(x=>x.id===sel);
-              if(!u) return;
-              // ตรวจ PIN ถ้าเป็น รพ. ที่มี PIN
-              // ตรวจ PIN — staff ใช้ u.pin, รพ. ใช้ hospitals pin
-              const uPin = u.role==="hospital"
-                ? (hospitals.find(x=>x.id===u.hospId)?.pin || "")
-                : (u.pin || "");
-              if(uPin && uPin.length>=4) {
-                if(pinInput!==uPin) { setPinError(true); setPinInput(""); return; }
-              }
-              onLogin(u);
+              doLogin(u);
             }}
-            disabled={!sel}
+            disabled={!sel||busy}
             style={{ marginTop:14, width:"100%", padding:"15px", fontSize:16, fontWeight:700, borderRadius:13, background:sel?"#6d28d9":"#e2e8f0", color:sel?"white":"#94a3b8", border:"none", cursor:sel?"pointer":"not-allowed", fontFamily:FONT, display:"flex", alignItems:"center", justifyContent:"center", gap:8, boxShadow:sel?"0 4px 18px rgba(29,78,216,.3)":"none", transition:"all .15s" }}>
             <i className="ti ti-login" style={{ fontSize:17 }}></i>
-            เข้าสู่ระบบ
+            {busy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
           </button>
 
           <div style={{ marginTop:20, display:"flex", alignItems:"center", justifyContent:"center", gap:16 }}>
@@ -3987,14 +3984,14 @@ function ManageHospitals({ hospitals,setHospitals }) {
                   <i className="ti ti-lock" style={{ fontSize:14,color:"#7c3aed" }}></i>
                   <span style={{ fontSize:13,color:"#64748b",flex:1 }}>
                     PIN Login:{" "}
-                    <strong style={{ color:"#7c3aed" }}>{h.pin ? "●".repeat(h.pin.length)+" (ตั้งแล้ว)" : "ยังไม่ตั้ง — รพ. เข้าได้เลยโดยไม่ต้อง PIN"}</strong>
+                    <strong style={{ color:"#7c3aed" }}>{h.pin ? "●".repeat(h.pin.length)+" (เปลี่ยนแล้ว)" : "เก็บอย่างปลอดภัยบน Cloud — กด \"เปลี่ยน PIN\" เพื่อตั้งใหม่ (6 หลัก)"}</strong>
                   </span>
                   <button onClick={()=>{ setEditPinId(editPinId===h.id?null:h.id); setPinVal(h.pin||""); setEditPriceId(null); }}
                     style={{ padding:"5px 14px",fontSize:13,fontWeight:700,border:`1.5px solid ${editPinId===h.id?"#7c3aed":"#a78bfa"}`,borderRadius:8,background:editPinId===h.id?"#7c3aed":"#ede9fe",color:editPinId===h.id?"white":"#7c3aed",cursor:"pointer",display:"flex",alignItems:"center",gap:5,fontFamily:FONT }}>
                     <i className="ti ti-lock" style={{fontSize:14}}></i>
-                    {h.pin ? "เปลี่ยน PIN" : "ตั้ง PIN"}
+                    เปลี่ยน PIN
                   </button>
-                  {h.pin && (
+                  {false && (
                     <button onClick={()=>{ setHospitals(p=>p.map(x=>x.id===h.id?{...x,pin:""}:x)); }}
                       style={{ padding:"5px 10px",fontSize:13,fontWeight:600,border:"1px solid #fecaca",borderRadius:8,background:"white",color:"#dc2626",cursor:"pointer",display:"flex",alignItems:"center",gap:4,fontFamily:FONT }}>
                       <i className="ti ti-lock-open" style={{fontSize:14}}></i>ลบ PIN
@@ -4011,12 +4008,12 @@ function ManageHospitals({ hospitals,setHospitals }) {
                         type="text" inputMode="numeric" maxLength={6}
                         value={pinVal}
                         onChange={e=>setPinVal(e.target.value.replace(/\D/g,"").slice(0,6))}
-                        placeholder="เช่น 1234"
+                        placeholder="PIN 6 หลัก"
                         style={{ width:"100%",padding:"9px 12px",fontSize:22,fontWeight:700,letterSpacing:10,border:"1.5px solid #a78bfa",borderRadius:9,outline:"none",background:"white",color:"#7c3aed",fontFamily:"monospace",boxSizing:"border-box",textAlign:"center" }}
                       />
                     </div>
                     <Btn variant="purple" small onClick={()=>{
-                      if(pinVal && pinVal.length<4) return;
+                      if(pinVal.length!==6) return;
                       setHospitals(p=>p.map(x=>x.id===h.id?{...x,pin:pinVal}:x));
                       setEditPinId(null);
                     }}>
@@ -4386,6 +4383,176 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
 }
 
 // ── Data Manager (Export / Import / Auto-save) ────────────────────────────────
+// ════════════════════════════════════════════════════════════════════
+//  Cloud (Supabase) — ล็อกอินจริง + ฐานข้อมูลกลาง (เรียก REST ตรง ไม่ต้องติดตั้งแพ็กเกจเพิ่ม)
+//  URL และ Publishable key เป็นค่าสาธารณะ ใส่ในเว็บได้ (ความปลอดภัยอยู่ที่ RLS ฝั่งฐานข้อมูล)
+// ════════════════════════════════════════════════════════════════════
+const SB_URL = "https://grqvrjvqfnzyhpfrydos.supabase.co";
+const SB_KEY = "sb_publishable_hX2HsmZrXSR_Z4whFzwEEA_Q7W9Xvrj";
+const sbEmail = (u) => `${u.role==="hospital" ? u.hospId : u.role}@3n-sleep.app`;
+const _sb = { session:null, synced:{ appts:{}, hospitals:{}, settings:{} }, known:{}, queue:Promise.resolve(), pending:0, onStatus:null };
+
+async function sbRaw(path, { method="GET", body, headers={}, token, retry=true } = {}) {
+  const tk = token || _sb.session?.access_token || SB_KEY;
+  const res = await fetch(SB_URL + path, {
+    method, body: body===undefined ? undefined : JSON.stringify(body),
+    headers: { apikey:SB_KEY, Authorization:`Bearer ${tk}`, "Content-Type":"application/json", ...headers },
+  });
+  if (res.status===401 && retry && _sb.session?.refresh_token && !token) {
+    if (await sbRefresh()) return sbRaw(path, { method, body, headers, retry:false });
+  }
+  const text = await res.text();
+  let json = null; try { json = text ? JSON.parse(text) : null; } catch(e) {}
+  if (!res.ok) { const err = new Error(json?.message || json?.msg || json?.error_description || `HTTP ${res.status}`); err.status = res.status; throw err; }
+  return json;
+}
+async function sbRefresh() {
+  try {
+    const j = await sbRaw("/auth/v1/token?grant_type=refresh_token", { method:"POST", body:{ refresh_token:_sb.session.refresh_token }, token:SB_KEY, retry:false });
+    _sb.session = { access_token:j.access_token, refresh_token:j.refresh_token, user:j.user }; return true;
+  } catch(e) { _sb.session = null; return false; }
+}
+async function sbLogin(email, password) {
+  const j = await sbRaw("/auth/v1/token?grant_type=password", { method:"POST", body:{ email, password }, token:SB_KEY, retry:false });
+  _sb.session = { access_token:j.access_token, refresh_token:j.refresh_token, user:j.user };
+  const prof = await sbRaw(`/rest/v1/profiles?select=role,hosp_id,display_name&id=eq.${j.user.id}`);
+  if (!prof?.[0]) throw new Error("บัญชีนี้ยังไม่มีสิทธิ์ในระบบ");
+  return prof[0];
+}
+function sbLogout() { _sb.session = null; _sb.synced = { appts:{}, hospitals:{}, settings:{} }; _sb.known = {}; }
+
+// ── แยกนัดหมาย → (ข้อมูลหลัก, Sleep Report, ข้อมูลราคา) เพื่อให้ รพ. ไม่เห็นข้อมูลลับ ──
+function splitAppt(a) {
+  const { sleepReport, cpapPurchase, ...rest } = a;
+  let priv = null, cp = cpapPurchase;
+  if (cpapPurchase && (cpapPurchase.price!==undefined || cpapPurchase.commissionRate!==undefined)) {
+    const { price, commissionRate, ...cpRest } = cpapPurchase;
+    priv = {}; if (price!==undefined) priv.price = price; if (commissionRate!==undefined) priv.commissionRate = commissionRate;
+    cp = cpRest;
+  }
+  const main = cp!==undefined ? { ...rest, cpapPurchase:cp } : rest;
+  return { main, report: sleepReport||null, priv };
+}
+function mergeAppt(main, report, priv) {
+  const a = { ...main };
+  if (report) a.sleepReport = report;
+  if (priv) a.cpapPurchase = { ...(a.cpapPurchase||{}), ...priv };
+  return a;
+}
+const jstr = (x) => JSON.stringify(x ?? null);
+const SETTING_KEYS = ["techs","assignments","checkins","dayBlocks","companyHolidays","techRates","salesList","doctors"];
+const stripPin = (h) => { const { pin, ...rest } = h; return rest; };
+
+// ── โหลดข้อมูลทั้งหมดตามสิทธิ์ของผู้ใช้ ──
+async function sbLoadAll(role) {
+  const staff = role!=="hospital";
+  const [ap, rep, priv, hosp, sett] = await Promise.all([
+    sbRaw("/rest/v1/appointments?select=id,data,updated_at&order=id"),
+    sbRaw("/rest/v1/sleep_reports?select=appt_id,data"),
+    (role==="admin"||role==="sales") ? sbRaw("/rest/v1/appointment_private?select=appt_id,data") : Promise.resolve([]),
+    sbRaw("/rest/v1/hospitals?select=id,data,updated_at&order=id"),
+    staff ? sbRaw("/rest/v1/settings?select=key,data,updated_at") : Promise.resolve([]),
+  ]);
+  const repM = Object.fromEntries((rep||[]).map(r=>[r.appt_id, r.data]));
+  const prvM = Object.fromEntries((priv||[]).map(r=>[r.appt_id, r.data]));
+  const appts = (ap||[]).map(r=>mergeAppt(r.data, repM[r.id], prvM[r.id]));
+  const hospitals = (hosp||[]).map(r=>({ pin:"", ...r.data }));
+  const settings = {}; (sett||[]).forEach(r=>{ settings[r.key] = r.data; });
+  // เก็บสถานะที่ซิงก์แล้ว
+  _sb.synced = { appts:{}, hospitals:{}, settings:{} }; _sb.known = { appts:{}, hospitals:{}, settings:{} };
+  (ap||[]).forEach(r=>{ const sp = splitAppt(appts.find(x=>x.id===r.id)); _sb.synced.appts[r.id] = { main:jstr(sp.main), report:jstr(sp.report), priv:jstr(sp.priv) }; _sb.known.appts[r.id] = r.updated_at; });
+  (hosp||[]).forEach(r=>{ _sb.synced.hospitals[r.id] = jstr(r.data); _sb.known.hospitals[r.id] = r.updated_at; });
+  (sett||[]).forEach(r=>{ _sb.synced.settings[r.key] = jstr(r.data); _sb.known.settings[r.key] = r.updated_at; });
+  return { appts, hospitals, settings };
+}
+
+// ── เขียนเฉพาะรายการที่เปลี่ยน (คิวต่อเนื่อง ไม่ทับกัน) ──
+function sbEnqueue(fn) {
+  _sb.pending++; _sb.onStatus?.("saving");
+  _sb.queue = _sb.queue.then(fn).then(
+    () => { _sb.pending--; if(_sb.pending===0) _sb.onStatus?.("saved"); },
+    (e) => { _sb.pending--; console.warn("sync failed", e); _sb.onStatus?.("error", e.message); }
+  );
+}
+const upsertHdr = { Prefer:"resolution=merge-duplicates,return=representation" };
+async function sbSyncAppts(next, role) {
+  const cur = _sb.synced.appts, nextIds = new Set(next.map(a=>a.id));
+  const mainRows = [], repRows = [], privRows = [], touched = {};
+  next.forEach(a => {
+    const sp = splitAppt(a), m = jstr(sp.main), r = jstr(sp.report), p = jstr(sp.priv), old = cur[a.id];
+    const ch = { main: !old || old.main!==m, report: sp.report && (!old || old.report!==r), priv: sp.priv && (!old || old.priv!==p) };
+    if (!ch.main && !ch.report && !ch.priv) return;
+    mainRows.push({ id:a.id, hosp_id:a.hospId, data:sp.main });         // แตะแถวหลักเสมอ เพื่อให้เครื่องอื่นเห็นว่ามีการเปลี่ยน
+    if (ch.report) repRows.push({ appt_id:a.id, data:sp.report });
+    if (ch.priv)   privRows.push({ appt_id:a.id, data:sp.priv });
+    touched[a.id] = { main:m, report:r, priv:p };
+  });
+  const removed = Object.keys(cur).filter(id=>!nextIds.has(id));
+  if (mainRows.length) {
+    for (let i=0;i<mainRows.length;i+=50) {
+      const out = await sbRaw("/rest/v1/appointments?on_conflict=id", { method:"POST", body:mainRows.slice(i,i+50), headers:upsertHdr });
+      (out||[]).forEach(r=>{ _sb.known.appts[r.id] = r.updated_at; });
+    }
+    if (repRows.length)  await sbRaw("/rest/v1/sleep_reports?on_conflict=appt_id", { method:"POST", body:repRows, headers:upsertHdr });
+    if (privRows.length) await sbRaw("/rest/v1/appointment_private?on_conflict=appt_id", { method:"POST", body:privRows, headers:upsertHdr });
+    Object.entries(touched).forEach(([id,v])=>{ cur[id] = { main:v.main, report:v.report ?? cur[id]?.report, priv:v.priv ?? cur[id]?.priv }; });
+  }
+  if (removed.length && role!=="hospital") {
+    await sbRaw(`/rest/v1/appointments?id=in.(${removed.map(encodeURIComponent).join(",")})`, { method:"DELETE" });
+    removed.forEach(id=>{ delete cur[id]; delete _sb.known.appts[id]; });
+  }
+}
+async function sbSyncHospitals(next, role) {
+  if (role!=="admin") return;
+  const cur = _sb.synced.hospitals, ids = new Set(next.map(h=>h.id));
+  for (const h of next) {
+    const d = stripPin(h), j = jstr(d);
+    if (cur[h.id]===j) continue;
+    const out = await sbRaw("/rest/v1/hospitals?on_conflict=id", { method:"POST", body:[{ id:h.id, data:d }], headers:upsertHdr });
+    cur[h.id] = j; if (out?.[0]) _sb.known.hospitals[h.id] = out[0].updated_at;
+  }
+  const removed = Object.keys(cur).filter(id=>!ids.has(id));
+  if (removed.length) { await sbRaw(`/rest/v1/hospitals?id=in.(${removed.map(encodeURIComponent).join(",")})`, { method:"DELETE" }); removed.forEach(id=>delete cur[id]); }
+}
+async function sbSyncSetting(key, value, role) {
+  if (role!=="admin" && role!=="tech") return;
+  const j = jstr(value); if (_sb.synced.settings[key]===j) return;
+  const out = await sbRaw("/rest/v1/settings?on_conflict=key", { method:"POST", body:[{ key, data:value }], headers:upsertHdr });
+  _sb.synced.settings[key] = j; if (out?.[0]) _sb.known.settings[key] = out[0].updated_at;
+}
+// เปลี่ยน PIN / สร้างบัญชี (เฉพาะ admin) — PIN ไม่ถูกเก็บในตารางข้อมูล
+async function sbSetPin(u, pin) {
+  return sbRaw("/rest/v1/rpc/admin_upsert_user", { method:"POST", body:{ p_email:sbEmail(u), p_pw:pin, p_role:u.role, p_hosp:u.role==="hospital"?u.hospId:null, p_name:u.name||"" } });
+}
+// ดึงเฉพาะที่เปลี่ยนจากเครื่องอื่น (เรียกเป็นรอบๆ)
+async function sbPoll(role) {
+  const out = { appts:null, hospitals:null, settings:{} };
+  const ap = await sbRaw("/rest/v1/appointments?select=id,updated_at");
+  const k = _sb.known.appts; const apIds = new Set((ap||[]).map(r=>r.id));
+  const changed = (ap||[]).filter(r=>k[r.id]!==r.updated_at).map(r=>r.id);
+  const gone = Object.keys(k).filter(id=>!apIds.has(id));
+  if (changed.length || gone.length) {
+    const inList = changed.map(encodeURIComponent).join(",");
+    const [rows, rep, prv] = changed.length ? await Promise.all([
+      sbRaw(`/rest/v1/appointments?select=id,data,updated_at&id=in.(${inList})`),
+      sbRaw(`/rest/v1/sleep_reports?select=appt_id,data&appt_id=in.(${inList})`),
+      (role==="admin"||role==="sales") ? sbRaw(`/rest/v1/appointment_private?select=appt_id,data&appt_id=in.(${inList})`) : Promise.resolve([]),
+    ]) : [[],[],[]];
+    const repM = Object.fromEntries((rep||[]).map(r=>[r.appt_id,r.data])), prvM = Object.fromEntries((prv||[]).map(r=>[r.appt_id,r.data]));
+    out.appts = { upsert: (rows||[]).map(r=>{ const a = mergeAppt(r.data, repM[r.id], prvM[r.id]); const sp = splitAppt(a);
+      _sb.synced.appts[r.id] = { main:jstr(sp.main), report:jstr(sp.report), priv:jstr(sp.priv) }; k[r.id] = r.updated_at; return a; }), remove: gone };
+    gone.forEach(id=>{ delete k[id]; delete _sb.synced.appts[id]; });
+  }
+  if (role!=="hospital") {
+    const st = await sbRaw("/rest/v1/settings?select=key,updated_at");
+    for (const r of (st||[])) if (_sb.known.settings[r.key]!==r.updated_at) {
+      const row = await sbRaw(`/rest/v1/settings?select=key,data,updated_at&key=eq.${encodeURIComponent(r.key)}`);
+      if (row?.[0]) { out.settings[r.key] = row[0].data; _sb.synced.settings[r.key] = jstr(row[0].data); _sb.known.settings[r.key] = row[0].updated_at; }
+    }
+  }
+  return out;
+}
+
 const STORAGE_KEY = "3n_sleep_care_data_v1";
 
 function loadSavedData() {
@@ -8310,7 +8477,8 @@ export default function App() {
   }, []);
 
   // ── Load from localStorage on first render ──
-  const saved = loadSavedData();
+  const saved = null;                       // โหมด Cloud: ไม่อ่านข้อมูลจากเบราว์เซอร์อีก
+  const localData = loadSavedData();        // เก็บไว้เฉพาะเพื่อ "นำเข้าข้อมูลเดิมเข้า Cloud"
 
   const [user,setUser]           = useState(null);
   const [tab,setTab]             = useState("summary");
@@ -8328,7 +8496,7 @@ export default function App() {
   const [companyHolidays,setCompanyHolidays] = useState(saved?.companyHolidays || []);
   const [techRates,setTechRates] = useState(saved?.techRates  || {});
   const [salesList,setSalesList] = useState(saved?.salesList  || INIT_SALES);
-  const [staffPins, setStaffPins] = useState(saved?.staffPins || { admin:"330011", tech:"330022", sales:"330033" });
+  const [staffPins, setStaffPins] = useState({ admin:"", tech:"", sales:"" });
   const [lastSaved, setLastSaved]= useState(saved ? new Date().toISOString() : null);
 
   // โหลด SheetJS สำหรับ Excel import
@@ -8347,13 +8515,31 @@ export default function App() {
   DOCTORS_ALL = doctors; DOCTORS.length = 0; doctors.filter(d=>d.active!==false).forEach(d=>DOCTORS.push(d));
 
   // ── Auto-save to localStorage on every state change ──
+  const userRef = useRef(null);
+  userRef.current = user;
+  const [syncState, setSyncState] = useState({ status:"idle", err:"" });
+  const [cloudEmpty, setCloudEmpty] = useState(false);
+  useEffect(()=>{ _sb.onStatus = (st, err) => { setSyncState({ status:st, err:err||"" }); if(st==="saved") setLastSaved(new Date().toISOString()); }; return ()=>{ _sb.onStatus=null; }; }, []);
+
+  // ── บันทึกขึ้น Cloud: ส่งเฉพาะรายการที่เปลี่ยน ──
   const saveToLocal = (patch) => {
-    try {
-      // merge ค่าปัจจุบันทั้งหมดจาก ref + patch ที่เพิ่งเปลี่ยน → ไม่มี stale closure
-      const merged = { ...stateRef.current, ...patch };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...merged, exportedAt: new Date().toISOString(), version:1 }));
-      setLastSaved(new Date().toISOString());
-    } catch(e) { console.warn("localStorage full:", e); }
+    const role = userRef.current?.role; if(!role || !_sb.session) return;
+    if(patch.appts)     sbEnqueue(()=>sbSyncAppts(patch.appts, role));
+    if(patch.hospitals && role==="admin") {
+      const prevH = stateRef.current.hospitals || [];
+      patch.hospitals.forEach(h=>{
+        const prev = prevH.find(x=>x.id===h.id);
+        const isNew = !_sb.synced.hospitals[h.id];
+        if(h.pin && h.pin!==(prev?.pin)) sbEnqueue(()=>sbSetPin({ role:"hospital", hospId:h.id, name:h.name }, h.pin));
+        else if(isNew) sbEnqueue(()=>sbSetPin({ role:"hospital", hospId:h.id, name:h.name }, h.pin||"3n2569").catch(()=>{}));
+      });
+      sbEnqueue(()=>sbSyncHospitals(patch.hospitals, role));
+    }
+    SETTING_KEYS.forEach(k=>{ if(patch[k]!==undefined) sbEnqueue(()=>sbSyncSetting(k, patch[k], role)); });
+    if(patch.staffPins && role==="admin") {
+      const prevP = stateRef.current.staffPins || {};
+      ["admin","tech","sales"].forEach(r=>{ const v = patch.staffPins[r]; if(v && v!==prevP[r]) sbEnqueue(()=>sbSetPin({ role:r, name:INIT_USERS.find(u=>u.id===r)?.name }, v)); });
+    }
   };
 
   // wrap setters to also persist — ส่งแค่ key ที่เปลี่ยน saveToLocal จะ merge กับ stateRef เอง
@@ -8369,18 +8555,84 @@ export default function App() {
 
   // ── Import handler ──
   const handleImport = (data) => {
-    setAppts(data.appts || []);
-    setHospitals((data.hospitals || INIT_HOSPITALS).map(h=>({pin:"",...h})));
-    setTechs(data.techs || INIT_TECHS);
-    setAssign(data.assignments || {});
-    setCheckins(data.checkins || {});
-    setDayBlocks(data.dayBlocks || {});
-    setCompanyHolidays(data.companyHolidays || []);
-    setTechRates(data.techRates || {});
-    setSalesList(data.salesList || INIT_SALES);
-    setDoctors(data.doctors || INIT_DOCTORS);
-    saveToLocal(data);
+    const norm = {
+      appts: data.appts || [],
+      hospitals: (data.hospitals || INIT_HOSPITALS).map(h=>({pin:"",...h})),
+      techs: data.techs || INIT_TECHS,
+      assignments: data.assignments || {},
+      checkins: data.checkins || {},
+      dayBlocks: data.dayBlocks || {},
+      companyHolidays: data.companyHolidays || [],
+      techRates: data.techRates || {},
+      salesList: data.salesList || INIT_SALES,
+      doctors: data.doctors || INIT_DOCTORS,
+    };
+    setAppts(norm.appts); setHospitals(norm.hospitals); setTechs(norm.techs); setAssign(norm.assignments);
+    setCheckins(norm.checkins); setDayBlocks(norm.dayBlocks); setCompanyHolidays(norm.companyHolidays);
+    setTechRates(norm.techRates); setSalesList(norm.salesList); setDoctors(norm.doctors);
+    saveToLocal(norm);
+    setCloudEmpty(false);
   };
+
+  // ── Cloud: ล็อกอิน / โหลดข้อมูล / ออกจากระบบ / อัปเดตอัตโนมัติ ──
+  const applyLoaded = (role, d) => {
+    const st = d.settings || {};
+    setAppts(d.appts);
+    if(d.hospitals.length) setHospitals(d.hospitals); else if(role!=="admin") setHospitals([]);
+    setTechs(st.techs || INIT_TECHS); setAssign(st.assignments || {}); setCheckins(st.checkins || {});
+    setDayBlocks(st.dayBlocks || {}); setCompanyHolidays(st.companyHolidays || []); setTechRates(st.techRates || {});
+    setSalesList(st.salesList || INIT_SALES); setDoctors(st.doctors || INIT_DOCTORS);
+  };
+  const cloudLogin = async (u, pin) => {
+    try {
+      const prof = await sbLogin(sbEmail(u), pin);
+      if(prof.role!==u.role || (u.role==="hospital" && prof.hosp_id!==u.hospId)) { sbLogout(); return "บัญชีไม่ตรงกับที่เลือก"; }
+      const d = await sbLoadAll(prof.role);
+      applyLoaded(prof.role, d);
+      setCloudEmpty(prof.role==="admin" && d.hospitals.length===0);
+      setSyncState({ status:"saved", err:"" }); setLastSaved(new Date().toISOString());
+      return null;
+    } catch(e) {
+      sbLogout();
+      return e.status===400 ? "PIN ไม่ถูกต้อง กรุณาลองใหม่" : `เชื่อมต่อระบบไม่ได้ (${e.message})`;
+    }
+  };
+  const doLogout = () => {
+    sbLogout(); setUser(null);
+    setAppts([]); setCheckins({}); setAssign({}); setDayBlocks({}); setHospitals(INIT_HOSPITALS.map(h=>({pin:"",...h})));
+  };
+  // รายชื่อ รพ. สำหรับหน้า Login (ก่อนเข้าระบบ)
+  useEffect(()=>{
+    sbRaw("/rest/v1/rpc/login_directory", { method:"POST", body:{}, token:SB_KEY }).then(rows=>{
+      if(!rows?.length) return;
+      const order = INIT_HOSPITALS.map(h=>h.id);
+      const list = rows.map(r=>({ id:r.id, name:r.name, short:r.short, city:r.city, cpapOnly:r.cpap_only, cap:0, psgPrice:0, pin:"" }))
+        .sort((x,y)=>{ const a=order.indexOf(x.id), b=order.indexOf(y.id); return (a<0?99:a)-(b<0?99:b); });
+      setHospitals(prev => userRef.current ? prev : list);
+    }).catch(()=>{});
+  }, []);
+  // ดึงการเปลี่ยนแปลงจากเครื่องอื่นทุก 15 วินาที
+  useEffect(()=>{
+    if(!user) return;
+    let stop = false;
+    const tick = async () => {
+      if(stop || document.hidden || _sb.pending>0 || !_sb.session) return;
+      try {
+        const d = await sbPoll(user.role);
+        if(stop || _sb.pending>0) return;
+        if(d.appts) setAppts(prev => {
+          const rm = new Set(d.appts.remove||[]); const m = new Map(prev.filter(a=>!rm.has(a.id)).map(a=>[a.id,a]));
+          d.appts.upsert.forEach(a=>m.set(a.id,a)); return [...m.values()];
+        });
+        const S = d.settings||{};
+        if(S.techs) setTechs(S.techs); if(S.assignments) setAssign(S.assignments); if(S.checkins) setCheckins(S.checkins);
+        if(S.dayBlocks) setDayBlocks(S.dayBlocks); if(S.companyHolidays) setCompanyHolidays(S.companyHolidays);
+        if(S.techRates) setTechRates(S.techRates); if(S.salesList) setSalesList(S.salesList); if(S.doctors) setDoctors(S.doctors);
+      } catch(e) { /* รอบหน้าลองใหม่ */ }
+    };
+    const id = setInterval(tick, 15000);
+    return ()=>{ stop = true; clearInterval(id); };
+  }, [user]);
 
   const isAdmin   = user?.role==="admin";
   const isTech    = user?.role==="tech";
@@ -8417,7 +8669,7 @@ export default function App() {
   ];
 
   const tabLabel = t => lang==="en" ? ((t.id==="cpapsales"&&isHospital&&isCpapOnly)?"CPAP Trial Tracking & Requests":(EN_TAB[t.id]||t.label)) : t.label;
-  if(!user) return <LoginScreen hospitals={hospitals} staffPins={staffPins} onLogin={u=>{ setUser(u); const h=hospitals.find(x=>x.id===u.hospId); setTab(u.role==="admin"?"dashboard":u.role==="tech"?"schedule":u.role==="sales"?"cpapsales":(h?.cpapOnly?"cpapsales":"summary")); }} />;
+  if(!user) return <LoginScreen hospitals={hospitals} cloudLogin={cloudLogin} onLogin={u=>{ setUser(u); const h=hospitals.find(x=>x.id===u.hospId); setTab(u.role==="admin"?"dashboard":u.role==="tech"?"schedule":u.role==="sales"?"cpapsales":(h?.cpapOnly?"cpapsales":"summary")); }} />;
 
   const totalVisible = appts.filter(a=>(user.role==="hospital" ? a.hospId===user.hospId : true) && a.status!=="cancelled").length;
   const today = new Date();
@@ -8490,11 +8742,11 @@ export default function App() {
         </nav>
 
         {/* Auto-save indicator */}
-        {lastSaved && (
+        {(lastSaved || syncState.status!=="idle") && (
           <div style={{ padding:"0 14px 6px", display:"flex", alignItems:"center", gap:6 }}>
-            <i className="ti ti-device-floppy" style={{ fontSize:14, color:"rgba(255,255,255,.3)" }}></i>
-            <span style={{ fontSize:12, color:"rgba(255,255,255,.3)" }}>
-              บันทึกแล้ว {new Date(lastSaved).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"})}
+            <i className={`ti ${syncState.status==="error"?"ti-cloud-off":"ti-cloud-check"}`} style={{ fontSize:14, color:syncState.status==="error"?"#fecaca":"rgba(255,255,255,.55)" }}></i>
+            <span style={{ fontSize:12, color:syncState.status==="error"?"#fecaca":"rgba(255,255,255,.6)" }}>
+              {syncState.status==="saving" ? "กำลังบันทึก…" : syncState.status==="error" ? `บันทึกไม่สำเร็จ: ${syncState.err}` : `บันทึกบน Cloud แล้ว ${new Date(lastSaved).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"})}`}
             </span>
           </div>
         )}
@@ -8511,7 +8763,7 @@ export default function App() {
                 <div style={{ fontSize:13, color:"rgba(255,255,255,.4)", marginTop:1 }}>{user.role==="admin"?"Admin 3N":user.role==="tech"?"Sleep Technician":user.role==="sales"?"3N Sales":"โรงพยาบาล"}</div>
               </div>
             </div>
-            <button onClick={()=>setUser(null)} style={{ width:"100%", padding:"8px", fontSize:14, borderRadius:9, border:"0.5px solid rgba(255,255,255,.15)", background:"transparent", color:"rgba(255,255,255,.5)", cursor:"pointer", fontFamily:FONT, fontWeight:500, display:"flex", alignItems:"center", justifyContent:"center", gap:6 }}>
+            <button onClick={doLogout} style={{ width:"100%", padding:"8px", fontSize:14, borderRadius:9, border:"0.5px solid rgba(255,255,255,.15)", background:"transparent", color:"rgba(255,255,255,.5)", cursor:"pointer", fontFamily:FONT, fontWeight:500, display:"flex", alignItems:"center", justifyContent:"center", gap:6 }}>
               <i className="ti ti-logout" style={{ fontSize:15 }}></i> {lang==="en"?"Log out":"ออกจากระบบ"}
             </button>
           </div>
@@ -8544,6 +8796,19 @@ export default function App() {
           </div>
         </div>
         <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, overflow:"hidden" }}>
+          {cloudEmpty && user.role==="admin" && (
+            <div style={{ margin:"14px 20px 0", padding:"14px 16px", borderRadius:14, background:"#fff7ed", border:"1.5px solid #fdba74", display:"flex", alignItems:"center", gap:12, flexWrap:"wrap" }}>
+              <i className="ti ti-cloud-upload" style={{ fontSize:26, color:"#ea580c" }}></i>
+              <div style={{ flex:1, minWidth:240 }}>
+                <div style={{ fontSize:15, fontWeight:800, color:"#9a3412" }}>ฐานข้อมูลกลาง (Cloud) ยังว่างอยู่</div>
+                <div style={{ fontSize:13, color:"#9a3412" }}>นำเข้าข้อมูลเดิมก่อนเริ่มใช้งานจริง · {localData?.appts?.length ? `พบข้อมูลในเบราว์เซอร์นี้ ${localData.appts.length} นัด` : "ไม่พบข้อมูลเดิมในเบราว์เซอร์นี้ — ใช้ปุ่ม 'สำรองข้อมูล' → นำเข้าไฟล์ .json แทนได้"}</div>
+              </div>
+              <button onClick={()=>handleImport(localData || {})} style={{ ...modalPrimaryBtn, flex:"none", padding:"10px 18px" }}>
+                {localData?.appts?.length ? "นำเข้าข้อมูลจากเบราว์เซอร์นี้" : "เริ่มต้นด้วยค่าเริ่มต้น"}
+              </button>
+              <button onClick={()=>setCloudEmpty(false)} style={{ ...modalGhostBtn, flex:"none", padding:"10px 14px" }}>ปิด</button>
+            </div>
+          )}
           {tab==="dashboard"  && <AdminDashboard    user={user} appointments={appts} hospitals={hospitals} techs={techs} assignments={assignments} techRates={techRates} onNavigate={setTab} />}
           {tab==="summary"   && <MonthlySummary    user={user} appointments={appts} setAppointments={setApptsSave} hospitals={hospitals} techs={techs} assignments={assignments} setAssignments={setAssignSave} checkins={checkins} setCheckins={setCheckinSave} dayBlocks={dayBlocks} setDayBlocks={setBlocksSave} companyHolidays={companyHolidays} setCompanyHolidays={setCompanyHolidays} salesList={salesList} />}
           {tab==="search"    && <SearchView        user={user} appointments={appts} hospitals={hospitals} />}
