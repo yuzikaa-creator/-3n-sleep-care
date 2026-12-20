@@ -8801,12 +8801,17 @@ export default function App() {
               <i className="ti ti-cloud-upload" style={{ fontSize:26, color:"#ea580c" }}></i>
               <div style={{ flex:1, minWidth:240 }}>
                 <div style={{ fontSize:15, fontWeight:800, color:"#9a3412" }}>ฐานข้อมูลกลาง (Cloud) ยังว่างอยู่</div>
-                <div style={{ fontSize:13, color:"#9a3412" }}>นำเข้าข้อมูลเดิมก่อนเริ่มใช้งานจริง · {localData?.appts?.length ? `พบข้อมูลในเบราว์เซอร์นี้ ${localData.appts.length} นัด` : "ไม่พบข้อมูลเดิมในเบราว์เซอร์นี้ — ใช้ปุ่ม 'สำรองข้อมูล' → นำเข้าไฟล์ .json แทนได้"}</div>
+                <div style={{ fontSize:13, color:"#9a3412" }}>เริ่มต้นใหม่จะสร้างรายชื่อ รพ. และค่าเริ่มต้น โดยไม่มีนัดหมายเดิม · ข้อมูลเก่าในเบราว์เซอร์และไฟล์ Backup ยังอยู่ ไม่ถูกลบ</div>
               </div>
-              <button onClick={()=>handleImport(localData || {})} style={{ ...modalPrimaryBtn, flex:"none", padding:"10px 18px" }}>
-                {localData?.appts?.length ? "นำเข้าข้อมูลจากเบราว์เซอร์นี้" : "เริ่มต้นด้วยค่าเริ่มต้น"}
+              <button onClick={()=>handleImport({})} style={{ ...modalPrimaryBtn, flex:"none", padding:"10px 18px" }}>
+                เริ่มต้นใหม่ (ไม่นำเข้าข้อมูลเดิม)
               </button>
-              <button onClick={()=>setCloudEmpty(false)} style={{ ...modalGhostBtn, flex:"none", padding:"10px 14px" }}>ปิด</button>
+              {localData?.appts?.length>0 && (
+                <button onClick={()=>handleImport(localData)} style={{ ...modalGhostBtn, flex:"none", padding:"10px 14px", color:"#6d28d9", borderColor:"#ddd6fe" }}>
+                  นำเข้าข้อมูลเดิม {localData.appts.length} นัด
+                </button>
+              )}
+              
             </div>
           )}
           {tab==="dashboard"  && <AdminDashboard    user={user} appointments={appts} hospitals={hospitals} techs={techs} assignments={assignments} techRates={techRates} onNavigate={setTab} />}
