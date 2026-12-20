@@ -130,6 +130,7 @@ const fmtDate  = s => {
   return `${dd}/${mm}/${yyyy}`;
 };
 const initials = n => n.replace(/^(น\.ส\.|นาย|นาง|ด\.ญ\.|ด\.ช\.)/,"").trim().split(" ").slice(0,2).map(p=>p[0]||"").join("");
+const TMSH = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
 const tinit    = n => n.trim().split(" ").map(p=>p[0]||"").join("").slice(0,2);
 const mkds     = (y,m,d) => `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
 
@@ -892,7 +893,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
                     background:on?(c?c.bg:T.blueL):T.card,
                     color:on?(c?c.text:T.blue):T.muted,
                     transition:"all .15s" }}>
-                  {h.short}
+                  {h.name}
                 </button>
               );
             })}
@@ -1101,7 +1102,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
                   return (
                     <div key={a.id} style={{ padding:"8px 10px",background:bg,borderRadius:9,border:`1px solid ${col}30` }}>
                       <div style={{ fontSize:14,fontWeight:700,color:col }}>{a.name}</div>
-                      <div style={{ fontSize:12,color:col,opacity:.8,marginTop:2 }}>HN {a.hn} · {h?.short}</div>
+                      <div style={{ fontSize:12,color:col,opacity:.8,marginTop:2 }}>HN {a.hn} · {h?.name}</div>
                       <div style={{ fontSize:12,fontWeight:700,color:col,marginTop:3,display:"flex",alignItems:"center",gap:4 }}>
                         <i className="ti ti-clock" style={{ fontSize:13 }}></i>
                         {a.dl.isOverdue
@@ -1155,7 +1156,7 @@ function MonthlySummary({ user, appointments, setAppointments, hospitals, techs,
                 <div style={{ ...R,gap:8 }}>
                   <span style={{ width:10,height:10,borderRadius:"50%",background:c.dot,flexShrink:0 }}></span>
                   <div>
-                    <div style={{ fontSize:14,color:T.ink,fontWeight:600 }}>{h.short}</div>
+                    <div style={{ fontSize:14,color:T.ink,fontWeight:600 }}>{h.name}</div>
                     {h.cap===1&&<div style={{ fontSize:12,color:T.faint }}>cap 1/วัน</div>}
                   </div>
                 </div>
@@ -2996,7 +2997,7 @@ function ApptCard({ appt:a, hosp:h, color:c, hospitals, canEdit, isAdmin, isTech
           })()}
         </div>
         <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:5, flexShrink:0 }}>
-          <span style={{ fontSize:13,padding:"3px 10px",borderRadius:10,background:c.bg,color:c.text,fontWeight:600,whiteSpace:"nowrap" }}>{h?.short}</span>
+          <span style={{ fontSize:13,padding:"3px 10px",borderRadius:10,background:c.bg,color:c.text,fontWeight:600,whiteSpace:"nowrap" }}>{h?.name}</span>
           {!movingAppt && (
             <div style={{ ...R, gap:5, marginTop:4 }}>
               {!isCancelled && (
@@ -3610,11 +3611,169 @@ function DoctorModal({ doctor, onSave, onClose, takenNames }) {
     </ModalShell>
   );
 }
-function ManageDoctors({ doctors, setDoctors, appts }) {
+// ── ฐานข้อมูลราคาที่เสนอ (Admin) ──
+const PRICE_CATS = ["Sleep Test (PSG)","Home Sleep Test (HST)","CPAP / BiPAP","หน้ากาก (Mask)","อุปกรณ์เสริม / อะไหล่","ค่าบริการ / Service","อื่นๆ"];
+const PRICE_UNITS = ["ต่อ case","ต่อเครื่อง","ต่อชิ้น","ต่อชุด","ต่อเดือน","ต่อปี"];
+const BLANK_PRICE = { id:"", hospId:"", customer:"", category:PRICE_CATS[0], item:"", brand:"", price:"", unit:"ต่อ case", effective:"", endDate:"", quoteNo:"", note:"" };
+const priceStatus = (p) => {
+  const t = new Date().toISOString().slice(0,10);
+  if(p.effective && p.effective > t) return { key:"future", label:"ยังไม่เริ่มมีผล", color:"#6d28d9", bg:"#ede9fe" };
+  if(p.endDate && p.endDate < t) return { key:"expired", label:"สิ้นสุดแล้ว", color:"#64748b", bg:"#f1f5f9" };
+  if(p.endDate) { const d = Math.ceil((new Date(p.endDate)-new Date(t))/86400000); if(d<=30) return { key:"soon", label:`ใกล้หมด (${d} วัน)`, color:"#d97706", bg:"#fef9c3" }; }
+  return { key:"active", label:"ใช้งานอยู่", color:"#059669", bg:"#d1fae5" };
+};
+function PriceModal({ item, hospitals, onSave, onClose }) {
+  const [f, setF] = useState({ ...BLANK_PRICE, ...item });
+  const [err, setErr] = useState("");
+  const set = (k,v) => setF(x=>({...x,[k]:v}));
+  const inp = { width:"100%", padding:"9px 11px", fontSize:14, border:"1px solid #e2e8f0", borderRadius:9, outline:"none", background:"white", fontFamily:FONT, boxSizing:"border-box" };
+  const Lbl = ({t,req}) => <div style={{ fontSize:13, fontWeight:600, color:T.muted, marginBottom:4 }}>{t}{req&&<span style={{color:"#dc2626"}}> *</span>}</div>;
+  const fld = (k,lb,o={}) => (<div style={o.full?{gridColumn:"1/-1"}:{}}><Lbl t={lb} req={o.req}/><input type={o.type||"text"} value={f[k]??""} placeholder={o.ph||""} onChange={e=>set(k,e.target.value)} style={inp}/></div>);
+  const submit = () => {
+    if(!f.hospId && !f.customer.trim()) { setErr("กรุณาเลือก รพ. หรือระบุชื่อลูกค้า"); return; }
+    if(!f.item.trim()) { setErr("กรุณากรอกชื่อรายการสินค้า/บริการ"); return; }
+    if(f.price==="" || isNaN(Number(f.price))) { setErr("กรุณากรอกราคาเป็นตัวเลข"); return; }
+    if(!f.effective) { setErr("กรุณาเลือกวันที่เริ่มมีผล (Effective date)"); return; }
+    if(f.endDate && f.endDate < f.effective) { setErr("วันสิ้นสุดต้องไม่ก่อนวันเริ่มมีผล"); return; }
+    onSave({ ...f, item:f.item.trim(), price:Number(f.price), id:f.id||("pr"+Date.now()) });
+  };
+  return (
+    <ModalShell icon="ti-receipt-2" title={item.id?"แก้ไขราคาที่เสนอ":"เพิ่มราคาที่เสนอ"} subtitle="ราคาที่เสนอลูกค้า พร้อมช่วงเวลาที่มีผล" onClose={onClose} maxWidth={620}
+      footer={<><button onClick={onClose} style={modalGhostBtn}>ยกเลิก</button><button onClick={submit} style={modalPrimaryBtn}>บันทึก</button></>}>
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, padding:"16px 20px" }}>
+        <div style={{ gridColumn:"1/-1" }}>
+          <Lbl t="โรงพยาบาล / ลูกค้า" req/>
+          <select value={f.hospId} onChange={e=>set("hospId",e.target.value)} style={inp}>
+            <option value="">— ลูกค้าอื่น (พิมพ์ชื่อด้านล่าง) —</option>
+            {hospitals.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}
+          </select>
+        </div>
+        {!f.hospId && fld("customer","ชื่อลูกค้า",{full:true,ph:"เช่น คลินิก / บริษัท"})}
+        <div><Lbl t="หมวดสินค้า"/><select value={f.category} onChange={e=>set("category",e.target.value)} style={inp}>{PRICE_CATS.map(c=><option key={c}>{c}</option>)}</select></div>
+        {fld("item","รายการสินค้า / บริการ",{req:true,ph:"เช่น AirSense 11 AutoSet"})}
+        {fld("brand","ยี่ห้อ / รุ่น",{ph:"เช่น ResMed"})}
+        {fld("quoteNo","เลขที่ใบเสนอราคา",{ph:"QT-2569-001"})}
+        {fld("price","ราคาที่เสนอ (บาท)",{type:"number",req:true})}
+        <div><Lbl t="หน่วย"/><select value={f.unit} onChange={e=>set("unit",e.target.value)} style={inp}>{PRICE_UNITS.map(c=><option key={c}>{c}</option>)}</select></div>
+        {fld("effective","วันที่เริ่มมีผล (Effective)",{type:"date",req:true})}
+        {fld("endDate","วันที่สิ้นสุด (End) — เว้นว่าง = ไม่มีกำหนด",{type:"date"})}
+        {fld("note","หมายเหตุ",{full:true})}
+        {err && <div style={{ gridColumn:"1/-1", fontSize:14, color:"#dc2626", background:"#fef2f2", border:"1px solid #fecaca", borderRadius:8, padding:"7px 10px" }}>{err}</div>}
+      </div>
+    </ModalShell>
+  );
+}
+function ManagePrices({ prices, setPrices, hospitals }) {
   const [edit, setEdit] = useState(null);
   const [delId, setDelId] = useState(null);
   const [q, setQ] = useState("");
-  const caseCount = d => appts.filter(a=>a.status!=="cancelled" && (a.sleepReport?.doctorName||"").split(" ว. ")[0].trim()===d.name).length;
+  const [hf, setHf] = useState("");
+  const [sf, setSf] = useState("");
+  const nameOf = p => p.hospId ? (hospitals.find(h=>h.id===p.hospId)?.name || p.hospId) : (p.customer||"—");
+  const fmtDt = s => { if(!s) return "—"; const d=new Date(s); return isNaN(d)?s:`${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()+543}`; };
+  const rows = prices.filter(p=>{
+    if(hf && (hf==="__other"?p.hospId:p.hospId!==hf)) return false;
+    if(sf && priceStatus(p).key!==sf) return false;
+    const s=q.trim().toLowerCase(); return !s || `${nameOf(p)} ${p.item} ${p.brand} ${p.quoteNo} ${p.category}`.toLowerCase().includes(s);
+  }).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),"th") || a.item.localeCompare(b.item,"th") || (b.effective||"").localeCompare(a.effective||""));
+  const counts = k => prices.filter(p=>priceStatus(p).key===k).length;
+  const save = p => {
+    setPrices(prev=>{
+      let next = prev;
+      if(!prev.some(x=>x.id===p.id)) {   // ราคาใหม่ของรายการเดิม → ปิดราคาเก่าที่ยังไม่มีวันสิ้นสุดให้อัตโนมัติ (วันก่อนวันเริ่มมีผล)
+        const dayBefore = new Date(new Date(p.effective).getTime()-86400000).toISOString().slice(0,10);
+        next = prev.map(x=> (x.hospId===p.hospId && (x.customer||"")===(p.customer||"") && x.item.trim().toLowerCase()===p.item.toLowerCase() && !x.endDate && x.effective<p.effective) ? {...x,endDate:dayBefore} : x);
+        return [...next,p];
+      }
+      return prev.map(x=>x.id===p.id?p:x);
+    });
+    setEdit(null);
+  };
+  const exportCsv = () => {
+    const h = ["โรงพยาบาล/ลูกค้า","หมวด","รายการ","ยี่ห้อ/รุ่น","ราคา","หน่วย","เริ่มมีผล","สิ้นสุด","สถานะ","เลขที่ใบเสนอราคา","หมายเหตุ"];
+    const esc = v => `"${String(v??"").replace(/"/g,'""')}"`;
+    const lines = [h.map(esc).join(",")].concat(rows.map(p=>[nameOf(p),p.category,p.item,p.brand,p.price,p.unit,p.effective,p.endDate,priceStatus(p).label,p.quoteNo,p.note].map(esc).join(",")));
+    const blob = new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const a = document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="3N-ฐานข้อมูลราคา.csv"; a.click();
+  };
+  const sel = { padding:"8px 10px", fontSize:14, border:"1px solid #e2e8f0", borderRadius:9, background:"white", fontFamily:FONT };
+  const th = { textAlign:"left", padding:"10px 12px", fontSize:12.5, color:"#6d28d9", fontWeight:800, whiteSpace:"nowrap", background:"#f5f3ff" };
+  const td = { padding:"10px 12px", fontSize:14, borderTop:"1px solid #f1f5f9", verticalAlign:"top" };
+  const del = prices.find(p=>p.id===delId);
+  return (
+    <div style={{ flex:1, overflowY:"auto", minHeight:0, padding:20, background:T.bg }}>
+      {edit && <PriceModal item={edit} hospitals={hospitals} onSave={save} onClose={()=>setEdit(null)}/>}
+      {del && <ModalShell icon="ti-trash" danger title="ลบรายการราคา?" subtitle={`${nameOf(del)} · ${del.item}`} onClose={()=>setDelId(null)} maxWidth={420}
+        footer={<><button onClick={()=>setDelId(null)} style={modalGhostBtn}>ยกเลิก</button><button onClick={()=>{ setPrices(p=>p.filter(x=>x.id!==delId)); setDelId(null); }} style={{...modalPrimaryBtn,background:"#dc2626"}}>ลบ</button></>}>
+        <div style={{ padding:"14px 20px", fontSize:14, color:T.muted }}>ถ้าราคานี้หมดอายุแล้ว แนะนำให้เก็บไว้เป็นประวัติ — ตั้งวันสิ้นสุดแทนการลบ</div>
+      </ModalShell>}
+      <div style={{ ...R, gap:10, flexWrap:"wrap", marginBottom:14 }}>
+        <div style={{ position:"relative", flex:"1 1 240px" }}>
+          <i className="ti ti-search" style={{ position:"absolute", left:11, top:11, color:"#a78bfa" }}></i>
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="ค้นหา รพ. / สินค้า / เลขที่ใบเสนอราคา" style={{ ...sel, width:"100%", paddingLeft:32, boxSizing:"border-box" }}/>
+        </div>
+        <select value={hf} onChange={e=>setHf(e.target.value)} style={sel}>
+          <option value="">ทุกโรงพยาบาล</option>
+          {hospitals.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}
+          <option value="__other">ลูกค้าอื่น</option>
+        </select>
+        <select value={sf} onChange={e=>setSf(e.target.value)} style={sel}>
+          <option value="">ทุกสถานะ</option>
+          <option value="active">ใช้งานอยู่ ({counts("active")})</option>
+          <option value="soon">ใกล้หมด ({counts("soon")})</option>
+          <option value="future">ยังไม่เริ่มมีผล ({counts("future")})</option>
+          <option value="expired">สิ้นสุดแล้ว ({counts("expired")})</option>
+        </select>
+        <Btn variant="outline" onClick={exportCsv}><i className="ti ti-download" style={{ fontSize:14 }}></i> ส่งออก CSV</Btn>
+        <Btn variant="primary" onClick={()=>setEdit({ ...BLANK_PRICE, effective:new Date().toISOString().slice(0,10) })}><i className="ti ti-plus" style={{ fontSize:14 }}></i> เพิ่มราคา</Btn>
+      </div>
+      <div style={{ fontSize:13, color:T.muted, marginBottom:10 }}>เมื่อเพิ่มราคาใหม่ของรายการเดิม ระบบจะตั้งวันสิ้นสุดให้ราคาเก่าอัตโนมัติ (วันก่อนวันเริ่มมีผลของราคาใหม่) · ข้อมูลนี้เห็นเฉพาะเจ้าหน้าที่ 3N ไม่แสดงให้ รพ.</div>
+      <div style={{ background:"white", border:"1px solid #ede9fe", borderRadius:14, overflowX:"auto" }}>
+        <table style={{ width:"100%", borderCollapse:"collapse", minWidth:980 }}>
+          <thead><tr>
+            <th style={th}>โรงพยาบาล / ลูกค้า</th><th style={th}>รายการ</th><th style={{...th,textAlign:"right"}}>ราคาที่เสนอ</th>
+            <th style={th}>เริ่มมีผล</th><th style={th}>สิ้นสุด</th><th style={th}>สถานะ</th><th style={th}>ใบเสนอราคา</th><th style={th}></th>
+          </tr></thead>
+          <tbody>
+            {rows.length===0 && <tr><td colSpan={8} style={{ ...td, textAlign:"center", color:T.faint, padding:30 }}>ยังไม่มีข้อมูลราคา — กด "เพิ่มราคา" เพื่อเริ่มบันทึก</td></tr>}
+            {rows.map(p=>{ const st=priceStatus(p); return (
+              <tr key={p.id} style={{ opacity:st.key==="expired"?.7:1 }}>
+                <td style={{ ...td, fontWeight:700, color:T.navy }}>{nameOf(p)}</td>
+                <td style={td}><div style={{ fontWeight:600 }}>{p.item}</div><div style={{ fontSize:12.5, color:T.faint }}>{p.category}{p.brand?` · ${p.brand}`:""}</div>{p.note && <div style={{ fontSize:12.5, color:T.muted }}>{p.note}</div>}</td>
+                <td style={{ ...td, textAlign:"right", whiteSpace:"nowrap" }}><b>{Number(p.price).toLocaleString()}</b> ฿<div style={{ fontSize:12, color:T.faint }}>{p.unit}</div></td>
+                <td style={{ ...td, whiteSpace:"nowrap" }}>{fmtDt(p.effective)}</td>
+                <td style={{ ...td, whiteSpace:"nowrap" }}>{p.endDate?fmtDt(p.endDate):"ไม่มีกำหนด"}</td>
+                <td style={td}><span style={{ fontSize:12.5, fontWeight:700, color:st.color, background:st.bg, borderRadius:20, padding:"3px 10px", whiteSpace:"nowrap" }}>{st.label}</span></td>
+                <td style={td}>{p.quoteNo||"—"}</td>
+                <td style={{ ...td, whiteSpace:"nowrap" }}>
+                  <button onClick={()=>setEdit(p)} style={{ border:"1px solid #e2e8f0", background:"white", borderRadius:8, padding:"5px 9px", cursor:"pointer", marginRight:6 }}><i className="ti ti-pencil" style={{ fontSize:14 }}></i></button>
+                  <button onClick={()=>setEdit({ ...p, id:"", effective:new Date().toISOString().slice(0,10), endDate:"", quoteNo:"" })} title="เสนอราคาใหม่จากรายการนี้" style={{ border:"1px solid #ddd6fe", background:"#f5f3ff", color:"#6d28d9", borderRadius:8, padding:"5px 9px", cursor:"pointer", marginRight:6 }}><i className="ti ti-copy-plus" style={{ fontSize:14 }}></i></button>
+                  <button onClick={()=>setDelId(p.id)} style={{ border:"1px solid #fecaca", background:"#fef2f2", color:"#dc2626", borderRadius:8, padding:"5px 9px", cursor:"pointer" }}><i className="ti ti-trash" style={{ fontSize:14 }}></i></button>
+                </td>
+              </tr>); })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ManageDoctors({ doctors, setDoctors, appts }) {
+  const now0 = new Date();
+  const [cy, setCy] = useState({ y:now0.getFullYear(), m:now0.getMonth() });   // รอบบิล: 26 เดือนก่อน – 25 เดือนนี้
+  const [showMonthly, setShowMonthly] = useState(true);
+  const cycleOf = (dateStr) => { const d = new Date(dateStr); if(isNaN(d)) return null; let y=d.getFullYear(), m=d.getMonth(); if(d.getDate()>=26){ m++; if(m>11){ m=0; y++; } } return y*12+m; };
+  const cycKey = cy.y*12+cy.m;
+  const feeOf = a => a.sleepReport?.readingFee || feeFor(a.sleepReport?.doctorName, a.paymentType);
+  const reads = appts.filter(a=>a.status!=="cancelled" && a.sleepReport?.doctorName && a.sleepReport?.reportDate)
+    .map(a=>({ doc:a.sleepReport.doctorName.split(" ว. ")[0].trim(), cyc:cycleOf(a.sleepReport.reportDate), fee:feeOf(a) }));
+  const statFor = (docName, key) => { const r = reads.filter(x=>x.doc===docName && x.cyc===key); return { n:r.length, fee:r.reduce((s,x)=>s+x.fee,0) }; };
+  const cycLabel = (y,m) => { const pm=(m+11)%12, py=m===0?y-1:y; return `26 ${TMSH[pm]} – 25 ${TMSH[m]} ${y+543}`; };
+  const shiftCyc = d => setCy(c=>{ let m=c.m+d, y=c.y; if(m<0){m=11;y--;} if(m>11){m=0;y++;} return {y,m}; });
+  const [edit, setEdit] = useState(null);
+  const [delId, setDelId] = useState(null);
+  const [q, setQ] = useState("");
+  const caseCount = d => statFor(d.name, cycKey).n;
   const list = doctors.filter(d=>!q.trim() || `${d.name} ${d.nameTh} ${d.license} ${d.specialty}`.toLowerCase().includes(q.trim().toLowerCase()));
   const save = d => { setDoctors(prev => prev.some(x=>x.id===d.id) ? prev.map(x=>x.id===d.id?d:x) : [...prev,d]); setEdit(null); };
   return (
@@ -3627,6 +3786,43 @@ function ManageDoctors({ doctors, setDoctors, appts }) {
         </div>
         <div style={{ flex:1 }}></div>
         <button onClick={()=>setEdit({ ...BLANK_DOCTOR })} style={{ ...modalPrimaryBtn, flex:"none", padding:"10px 18px" }}>+ เพิ่มแพทย์</button>
+      </div>
+      <div style={{ background:"white", borderRadius:16, border:"1px solid #ede9fe", padding:"14px 16px", marginBottom:14 }}>
+        <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+          <i className="ti ti-calendar-stats" style={{ fontSize:18, color:"#7c3aed" }}></i>
+          <div style={{ fontSize:15, fontWeight:800, color:T.navy }}>ค่าอ่านผลรายเดือน</div>
+          <div style={{ flex:1 }}></div>
+          <button onClick={()=>shiftCyc(-1)} style={{ width:30, height:30, borderRadius:8, border:"1px solid #ddd6fe", background:"#f5f3ff", cursor:"pointer", color:"#6d28d9" }}>‹</button>
+          <div style={{ fontSize:14, fontWeight:700, color:"#5b21b6", minWidth:220, textAlign:"center" }}>รอบ {cycLabel(cy.y,cy.m)}</div>
+          <button onClick={()=>shiftCyc(1)} style={{ width:30, height:30, borderRadius:8, border:"1px solid #ddd6fe", background:"#f5f3ff", cursor:"pointer", color:"#6d28d9" }}>›</button>
+          <button onClick={()=>setShowMonthly(v=>!v)} style={{ padding:"6px 12px", borderRadius:8, border:"1px solid #e2e8f0", background:"white", fontSize:13, cursor:"pointer", fontFamily:FONT, color:T.muted }}>{showMonthly?"ซ่อนตารางทั้งปี":"ดูตารางทั้งปี"}</button>
+        </div>
+        {showMonthly && (
+          <div style={{ overflowX:"auto", marginTop:12 }}>
+            <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13.5 }}>
+              <thead><tr style={{ background:"#f5f3ff", color:"#5b21b6" }}>
+                <th style={{ textAlign:"left", padding:"8px 10px", borderRadius:"8px 0 0 8px" }}>รอบบิล ({cy.y+543})</th>
+                {doctors.filter(d=>d.active!==false).map(d=><th key={d.id} style={{ textAlign:"right", padding:"8px 10px", whiteSpace:"nowrap" }}>{d.name.split(",")[0].split(" ")[0]}</th>)}
+                <th style={{ textAlign:"right", padding:"8px 10px", borderRadius:"0 8px 8px 0" }}>รวม (บาท)</th>
+              </tr></thead>
+              <tbody>
+                {Array.from({length:12},(_,m)=>m).map(m=>{
+                  const key = cy.y*12+m; const act = doctors.filter(d=>d.active!==false);
+                  const cells = act.map(d=>statFor(d.name,key)); const totF = cells.reduce((s,c)=>s+c.fee,0), totN = cells.reduce((s,c)=>s+c.n,0);
+                  const cur = m===cy.m;
+                  return (
+                    <tr key={m} onClick={()=>setCy(c=>({...c,m}))} style={{ cursor:"pointer", background:cur?"#faf5ff":"transparent", borderBottom:"1px solid #f1ecfb" }}>
+                      <td style={{ padding:"7px 10px", fontWeight:cur?800:500, color:cur?"#6d28d9":T.ink2 }}>{TMF[m]}</td>
+                      {cells.map((c,i)=><td key={i} style={{ padding:"7px 10px", textAlign:"right", color:c.n?T.ink:T.ghost }}>{c.n?`${c.n} case · ${c.fee.toLocaleString()}`:"–"}</td>)}
+                      <td style={{ padding:"7px 10px", textAlign:"right", fontWeight:700, color:totF?"#059669":T.ghost }}>{totF?`${totN} case · ${totF.toLocaleString()}`:"–"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <div style={{ fontSize:12, color:T.faint, marginTop:6 }}>นับตาม "วันที่อ่านผล" ในรอบบิล 26–25 · คลิกแถวเพื่อดูรอบนั้นในการ์ดด้านล่าง</div>
+          </div>
+        )}
       </div>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(340px,1fr))", gap:14 }}>
         {list.map(d=>{
@@ -3659,7 +3855,7 @@ function ManageDoctors({ doctors, setDoctors, appts }) {
                 ))}
               </div>
               <div style={{ display:"flex", alignItems:"center", gap:8, marginTop:12, paddingTop:10, borderTop:"1px solid #f1ecfb" }}>
-                <span style={{ fontSize:13, color:T.muted, flex:1 }}>อ่านผลแล้ว <b style={{ color:T.navy }}>{n}</b> case</span>
+                <span style={{ fontSize:13, color:T.muted, flex:1 }}>รอบนี้อ่านผล <b style={{ color:T.navy }}>{n}</b> case · <b style={{ color:"#059669" }}>{statFor(d.name,cycKey).fee.toLocaleString()}</b> บาท</span>
                 <button onClick={()=>setEdit(d)} style={{ padding:"6px 14px", borderRadius:9, border:"1px solid #ddd6fe", background:"#f5f3ff", color:"#6d28d9", fontSize:13, fontWeight:700, cursor:"pointer", fontFamily:FONT }}>แก้ไข</button>
                 {delId===d.id
                   ? <button onClick={()=>{ setDoctors(prev=>prev.filter(x=>x.id!==d.id)); setDelId(null); }} style={{ padding:"6px 12px", borderRadius:9, border:"none", background:"#dc2626", color:"white", fontSize:13, fontWeight:700, cursor:"pointer", fontFamily:FONT }}>ยืนยันลบ</button>
@@ -4252,7 +4448,61 @@ function StaffPinSettings({ staffPins, setStaffPins }) {
   );
 }
 
+// ── ประวัติ Sleep Technician (เหมือนข้อมูลแพทย์: รูป + ข้อมูลส่วนตัว) ───────────
+function TechModal({ tech, onSave, onClose }) {
+  const [f, setF] = useState({ name:"", nick:"", nameEn:"", position:"Sleep Technician", licenseNo:"", phone:"", email:"", lineId:"", startDate:"", note:"", photo:"", active:true, ...tech });
+  const [err, setErr] = useState("");
+  const set = (k,v) => setF(x=>({...x,[k]:v}));
+  const inp = { width:"100%", padding:"9px 11px", fontSize:14, border:"1px solid #e2e8f0", borderRadius:9, outline:"none", background:"white", fontFamily:FONT, boxSizing:"border-box" };
+  const Lbl = ({t,req}) => <div style={{ fontSize:13, fontWeight:600, color:T.muted, marginBottom:4 }}>{t}{req&&<span style={{color:"#dc2626"}}> *</span>}</div>;
+  const Sec = ({t}) => <div style={{ gridColumn:"1/-1", fontSize:14, fontWeight:800, color:"#5b21b6", marginTop:6, paddingBottom:4, borderBottom:"1px solid #ede9fe" }}>{t}</div>;
+  const fld = (k,lb,o={}) => (<div style={o.full?{gridColumn:"1/-1"}:{}}><Lbl t={lb} req={o.req}/><input type={o.type||"text"} value={f[k]||""} placeholder={o.ph||""} onChange={e=>set(k,e.target.value)} style={inp}/></div>);
+  const submit = () => {
+    if(!f.name.trim()) { setErr("กรุณากรอกชื่อ-นามสกุล"); return; }
+    onSave({ ...f, name:f.name.trim(), nick:(f.nick||"").trim()||f.name.trim().split(" ")[0], id:f.id||("st"+Date.now()) });
+  };
+  return (
+    <ModalShell icon="ti-stethoscope" title={tech.id?"แก้ไขข้อมูล Sleep Technician":"เพิ่ม Sleep Technician"} subtitle="ประวัติและข้อมูลติดต่อ" onClose={onClose} maxWidth={720}
+      footer={<><button onClick={onClose} style={modalGhostBtn}>ยกเลิก</button><button onClick={submit} style={modalPrimaryBtn}>บันทึก</button></>}>
+      <div style={{ display:"grid", gridTemplateColumns:"170px 1fr", gap:18, padding:"16px 20px" }}>
+        <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:10 }}>
+          <div style={{ width:132, height:132, borderRadius:"50%", border:"3px solid #7c3aed", overflow:"hidden", background:"#f5f3ff", display:"flex", alignItems:"center", justifyContent:"center" }}>
+            {f.photo ? <img src={f.photo} alt="" style={{ width:"100%", height:"100%", objectFit:"cover" }}/> : <i className="ti ti-user" style={{ fontSize:56, color:"#c4b5fd" }}></i>}
+          </div>
+          <label style={{ fontSize:13, color:"#6d28d9", fontWeight:700, cursor:"pointer", padding:"6px 12px", borderRadius:8, background:"#f5f3ff" }}>
+            {f.photo?"เปลี่ยนรูป":"อัปโหลดรูป"}
+            <input type="file" accept="image/*" style={{ display:"none" }} onChange={e=>{ const fl=e.target.files?.[0]; if(fl) compressPhoto(fl,d=>set("photo",d)); e.target.value=""; }}/>
+          </label>
+          {f.photo && <button onClick={()=>set("photo","")} style={{ border:"none", background:"none", color:"#94a3b8", fontSize:12, cursor:"pointer" }}>ลบรูป</button>}
+
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, alignContent:"start" }}>
+          <Sec t="ข้อมูลส่วนตัว"/>
+          {fld("name","ชื่อ-นามสกุล (ไทย)",{full:true,req:true})}
+          {fld("nameEn","ชื่อ-นามสกุล (อังกฤษ)",{full:true})}
+          {fld("nick","ชื่อเล่น")}
+          {fld("position","ตำแหน่ง")}
+          {fld("licenseNo","เลขที่ใบรับรอง / ประกาศนียบัตร")}
+          {fld("startDate","วันที่เริ่มงาน",{type:"date"})}
+          <Sec t="ข้อมูลติดต่อ"/>
+          {fld("phone","เบอร์โทร",{type:"tel"})}
+          {fld("email","อีเมล",{type:"email"})}
+          {fld("lineId","Line ID",{full:true})}
+          {fld("note","หมายเหตุ",{full:true})}
+          {err && <div style={{ gridColumn:"1/-1", fontSize:14, color:"#dc2626", background:"#fef2f2", border:"1px solid #fecaca", borderRadius:8, padding:"7px 10px" }}>{err}</div>}
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
 function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], setSalesList }) {
+  const [techEdit, setTechEdit] = useState(null);
+  const saveTech = (t) => {
+    const isNew = !techs.some(x=>x.id===t.id);
+    setTechs(p => isNew ? [...p,t] : p.map(x=>x.id===t.id?t:x));
+    if(isNew) setTechRates(p=>({...p,[t.id]:{ ...DEFAULT_RATE }}));
+    setTechEdit(null);
+  };
   const [adding, setAdding] = useState(false);
   const [form, setForm]     = useState({ name:"", nick:"" });
   const [editRateId, setEditRateId] = useState(null);
@@ -4279,10 +4529,11 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
     <div style={{ padding:20,...FL,gap:14,flex:1,minHeight:0,overflowY:"auto" }}>
       <div style={{ ...R,justifyContent:"space-between" }}>
         <div style={{ fontSize:16,fontWeight:700,color:T.navy }}>Sleep Technician ({techs.length} คน)</div>
-        <Btn variant="purple" small onClick={()=>setAdding(a=>!a)}><i className="ti ti-plus" style={{ fontSize:14 }}></i> เพิ่ม Tech</Btn>
+        <Btn variant="purple" small onClick={()=>setTechEdit({})}><i className="ti ti-plus" style={{ fontSize:14 }}></i> เพิ่ม Tech</Btn>
       </div>
 
-      {adding&&(
+      {techEdit && <TechModal tech={techEdit} onSave={saveTech} onClose={()=>setTechEdit(null)} />}
+      {false&&(
         <div style={{ background:T.card,border:`0.5px solid ${T.line}`,borderRadius:14,padding:16,...FL,gap:9 }}>
           <div style={{ fontSize:14,fontWeight:700,color:T.ink }}>เพิ่ม Sleep Technician</div>
           <input value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="ชื่อ-นามสกุล" style={{ padding:"8px 12px",fontSize:14,border:`0.5px solid ${T.line}`,borderRadius:9,outline:"none",background:T.surf,color:T.ink }} />
@@ -4309,10 +4560,11 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
             <div key={t.id} style={{ background:T.card,border:`0.5px solid ${T.line}`,borderRadius:12,overflow:"hidden" }}>
               {/* Main row */}
               <div style={{ ...R,gap:12,padding:"12px 14px" }}>
-                <div style={{ width:42,height:42,borderRadius:"50%",background:c.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,fontWeight:700,color:c.text,flexShrink:0,border:`1.5px solid ${c.dot}` }}>{tinit(t.name)}</div>
+                <div style={{ width:52,height:52,borderRadius:"50%",background:c.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,fontWeight:700,color:c.text,flexShrink:0,border:`2px solid ${c.dot}`,overflow:"hidden" }}>{t.photo ? <img src={t.photo} alt="" style={{ width:"100%",height:"100%",objectFit:"cover" }}/> : tinit(t.name)}</div>
                 <div style={{ flex:1 }}>
                   <div style={{ fontSize:14,fontWeight:700,color:T.ink }}>{t.name}</div>
-                  <div style={{ fontSize:13,color:T.faint,marginTop:1 }}>ชื่อเล่น: {t.nick}</div>
+                  <div style={{ fontSize:13,color:T.faint,marginTop:1 }}>ชื่อเล่น: {t.nick}{t.position?` · ${t.position}`:""}</div>
+                  {(t.phone||t.email||t.lineId) && <div style={{ fontSize:12.5,color:T.muted,marginTop:2 }}>{[t.phone&&`โทร ${t.phone}`,t.lineId&&`Line ${t.lineId}`,t.email].filter(Boolean).join(" · ")}</div>}
                 </div>
                 {/* Rate pills */}
                 <div style={{ ...R,gap:6 }}>
@@ -4324,6 +4576,10 @@ function ManageTechs({ techs, setTechs, techRates, setTechRates, salesList=[], s
                   ))}
                 </div>
                 <div style={{ ...R,gap:6 }}>
+                  <button onClick={()=>setTechEdit(t)}
+                    style={{ padding:"5px 12px",fontSize:13,fontWeight:600,border:"1px solid #ddd6fe",borderRadius:8,background:"#f5f3ff",color:"#6d28d9",cursor:"pointer",display:"flex",alignItems:"center",gap:5 }}>
+                    <i className="ti ti-user-edit" style={{fontSize:14}}></i>ประวัติ
+                  </button>
                   <button onClick={()=>isEdit?setEditRateId(null):openRate(t)}
                     style={{ padding:"5px 12px",fontSize:13,fontWeight:600,border:`1px solid ${isEdit?"#a78bfa":"#e2e8f0"}`,borderRadius:8,background:isEdit?"#ede9fe":"white",color:isEdit?"#7c3aed":"#475569",cursor:"pointer",display:"flex",alignItems:"center",gap:5 }}>
                     <i className="ti ti-currency-baht" style={{fontSize:14}}></i>{isEdit?"ปิด":"แก้ค่าตรวจ"}
@@ -4440,7 +4696,7 @@ function mergeAppt(main, report, priv) {
   return a;
 }
 const jstr = (x) => JSON.stringify(x ?? null);
-const SETTING_KEYS = ["techs","assignments","checkins","dayBlocks","companyHolidays","techRates","salesList","doctors"];
+const SETTING_KEYS = ["techs","assignments","checkins","dayBlocks","companyHolidays","techRates","salesList","doctors","priceList"];
 const stripPin = (h) => { const { pin, ...rest } = h; return rest; };
 
 // ── โหลดข้อมูลทั้งหมดตามสิทธิ์ของผู้ใช้ ──
@@ -4563,7 +4819,7 @@ function loadSavedData() {
   } catch { return null; }
 }
 
-function DataManager({ appts, hospitals, techs, assignments, checkins, dayBlocks, techRates, salesList, companyHolidays, doctors, onImport }) {
+function DataManager({ appts, hospitals, techs, assignments, checkins, dayBlocks, techRates, salesList, companyHolidays, doctors, priceList, onImport }) {
   const [open, setOpen]       = useState(false);
   const [importErr, setImportErr] = useState("");
   const [imported, setImported]   = useState(false);
@@ -4574,7 +4830,7 @@ function DataManager({ appts, hospitals, techs, assignments, checkins, dayBlocks
       exportedAt: new Date().toISOString(),
       version: 1,
       appts, hospitals, techs, assignments, checkins, dayBlocks,
-      techRates, salesList, companyHolidays, doctors,
+      techRates, salesList, companyHolidays, doctors, priceList,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type:"application/json" });
     const url  = URL.createObjectURL(blob);
@@ -4750,7 +5006,7 @@ function TechCalendarView({ user, techs, appointments, hospitals, assignments })
         {hospitals.filter(h=>!h.cpapOnly).map((h,hi)=>{ const c=CPOOL[hi%CPOOL.length]; return (
           <div key={h.id} style={{ display:"flex",alignItems:"center",gap:4,padding:"3px 9px",borderRadius:20,background:c.bg,border:`0.5px solid ${c.dot}40` }}>
             <div style={{ width:7,height:7,borderRadius:"50%",background:c.dot }}/>
-            <span style={{ fontSize:12,fontWeight:700,color:c.text }}>{h.short}</span>
+            <span style={{ fontSize:12,fontWeight:700,color:c.text }}>{h.name}</span>
           </div>
         ); })}
       </div>
@@ -5154,7 +5410,7 @@ function TechScheduleView({ user, techs, appointments, hospitals, assignments, c
                             <div style={{ fontSize:14,fontWeight:600,color:T.ink,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{a.name}</div>
                             <div style={{ fontSize:12,color:T.faint }}>HN {a.hn}</div>
                           </div>
-                          <span style={{ fontSize:11,padding:"2px 7px",borderRadius:7,background:c.bg,color:c.text,flexShrink:0 }}>{h?.short}</span>
+                          <span style={{ fontSize:11,padding:"2px 7px",borderRadius:7,background:c.bg,color:c.text,flexShrink:0 }}>{h?.name}</span>
                         </div>
                       );
                     })}
@@ -7292,7 +7548,7 @@ function SearchView({ user, appointments, hospitals }) {
                 {/* Date */}
                 <div style={{ textAlign:"right", flexShrink:0 }}>
                   <div style={{ fontSize:14, fontWeight:700, color:T.ink }}>{fmtDateTH(a.date)}</div>
-                  <div style={{ fontSize:13, color:c.text, marginTop:2 }}>{h?.short||"—"}</div>
+                  <div style={{ fontSize:13, color:c.text, marginTop:2 }}>{h?.name||"—"}</div>
                 </div>
               </div>
 
@@ -7761,7 +8017,7 @@ function ReportView({ user, appointments, hospitals, techs, assignments={}, tech
                   <div key={a.id} style={{ display:"flex",alignItems:"center",gap:12,padding:"11px 14px",background:T.surf,borderRadius:11,border:`0.5px solid ${T.line}` }}>
                     <div style={{ flex:1,minWidth:0 }}>
                       <div style={{ fontSize:14,fontWeight:600,color:T.navy }}>{a.name}</div>
-                      <div style={{ fontSize:13,color:T.faint }}>HN {a.hn} · {h?.short} · {p?.purchaseDate||a.date}</div>
+                      <div style={{ fontSize:13,color:T.faint }}>HN {a.hn} · {h?.name} · {p?.purchaseDate||a.date}</div>
                       <div style={{ fontSize:13,color:"#7c3aed",marginTop:2 }}>{p?.model}</div>
                     </div>
                     <div style={{ textAlign:"right",flexShrink:0 }}>
@@ -8134,7 +8390,7 @@ function AdminDashboard({ user, appointments, hospitals, techs, assignments, tec
           <div style={{ display:"flex",flexDirection:"column",gap:7 }}>
             {hospSlots.slice(0,6).map(h=>(
               <div key={h.id} style={{ display:"flex",alignItems:"center",gap:10 }}>
-                <span style={{ fontSize:14,flex:1,color:T.ink }}>{h.short}</span>
+                <span style={{ fontSize:14,flex:1,color:T.ink }}>{h.name}</span>
                 <div style={{ display:"flex",gap:3 }}>
                   {Array.from({length:h.cap},(_,i)=>(
                     <div key={i} style={{ width:10,height:10,borderRadius:3,background:i<h.cnt?T.blue:"#e2e8f0" }}/>
@@ -8439,6 +8695,80 @@ function CpapInfoPage() {
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
+// ════════════════════════════════════════════════════════════════════
+//  ระบบแปลภาษา TH → EN ทั้งแอป (แปลข้อความบนหน้าจออัตโนมัติ เมื่อกดปุ่ม EN)
+//  ข้อความที่ไม่มีในพจนานุกรม (เช่น ชื่อคน ข้อความที่พิมพ์เอง) จะแสดงตามเดิม
+// ════════════════════════════════════════════════════════════════════
+const EN_DICT = {"% ของ Sleep Test ทั้งหมด":"% of all Sleep Tests","(ขยายแล้ว {n} ครั้ง)":"(extended {n} times)","(รพ. จะเปิดและปริ้นท์จากไฟล์นี้)":"(the hospital will open and print from this file)","(รอกรอกรุ่น)":"(model pending)","(เครื่องแรก) หรือ ≥ 4 สัปดาห์ (เครื่องถัดไป)":"(first device) or ≥ 4 weeks (next device)","(เปลี่ยนแล้ว)":"(changed)","(เว้นบรรทัด)":"(blank line)","+ นัดทดลอง":"+ Trial appointment","+ เพิ่มนัดหมาย":"+ Add appointment","+ เพิ่มรุ่นเครื่อง":"+ Add device model","+ เพิ่มแพทย์":"+ Add doctor","+ เพิ่มไฟล์":"+ Add file","--- คำอธิบาย ---":"--- Description ---","/วัน)":"/day)","1 = ทดลองบริษัทแรก":"1 = first company trialed","1 คน/วัน":"1 person/day","10 หลัก บังคับ":"10 digits, required","2 กันยายน 2569":"2 September 2026","2 คน/วัน":"2 persons/day","20,000 บาท":"20,000 baht","3 คน/วัน":"3 persons/day","3N Admin — เข้าถึงทุก รพ.":"3N Admin — access to all hospitals","3N Sales / ฝ่ายขาย":"3N Sales","4 ชม./คืน ≥ 1–2 สัปดาห์":"4 hrs/night ≥ 1–2 weeks","4 ชั่วโมง/คืน เป็นระยะเวลา ≥ 1–2 สัปดาห์":"4 hours/night for ≥ 1–2 weeks","4,000 บาท":"4,000 baht","5 ปี":"5 years","6,000 บาท":"6,000 baht","7,000 บาท":"7,000 baht","AHI 15–29 ครั้ง/ชม.":"AHI 15–29 events/hr","AHI Level — ระดับความรุนแรง":"AHI Level — Severity","AHI รวม":"Total AHI","AHI ≥ 30 ครั้ง/ชม.":"AHI ≥ 30 events/hr","Admin assign เวรใน Tab รายเดือน":"Admin assigns shifts in the Monthly tab","BPK สมปก.":"BPK Samut Prakan","Backup ข้อมูล (JSON)":"Backup data (JSON)","CPAP Sales เท่านั้น":"CPAP Sales only","CPAP Sales — รายชื่อผู้ป่วย":"CPAP Sales — Patient List","CPAP กำลังทดลอง":"CPAP on trial","CPAP ขายเดือนนี้":"CPAP sold this month","CPAP-only — ไม่ทำ Sleep Test (":"CPAP-only — no Sleep Test (","CPAP_ข้อมูลทั้งหมด":"CPAP_all_data","Capacity/วัน":"Capacity/day","Case Sleep Test นัดทดลอง CPAP · {n}":"Sleep Test case — CPAP trial appointment · {n}","DD/MM/YYYY (พ.ศ.) เช่น 31/08/2569":"DD/MM/YYYY (B.E.) e.g. 31/08/2569","DN ขาย":"DN (sold)","DN ทดลอง":"DN (trial)","Dashboard — ภาพรวม 3N Sleep Care":"Dashboard — 3N Sleep Care Overview","HN {n} · นัด {n}":"HN {n} · Appt {n}","Import ข้อมูล":"Import data","Import สำเร็จ!":"Import successful!","KB · อัปโหลด":"KB · Upload","Mask ทดลอง":"Trial mask","Mask ที่ซื้อ":"Mask purchased","Moderate OSA + โรคร่วม":"Moderate OSA + comorbidity","Myocardial infarction / กล้ามเนื้อหัวใจขาดเลือด":"Myocardial infarction","PDF, JPG, PNG (ไม่เกิน 5MB)":"PDF, JPG, PNG (max 5MB)","PIN (4-6 หลัก)":"PIN (4-6 digits)","PIN 6 หลัก":"6-digit PIN","PIN เข้าสู่ระบบ (4-6 หลัก) — เว้นว่าง = ไม่ต้อง PIN":"Login PIN (4-6 digits) — leave blank = no PIN","PIN ใช้สำหรับ Login เข้าระบบ — เปลี่ยนได้ตลอดเวลา":"PIN is used to log in — can be changed anytime","PIN ไม่ถูกต้อง":"Incorrect PIN","PIN ไม่ถูกต้อง กรุณาลองใหม่":"Incorrect PIN, please try again","PSG ชนิดที่ ๑":"PSG Type 1","PSG ชนิดที่ ๒":"PSG Type 2","Private (มีประกัน)":"Private (insured)","Private (ไม่มีประกัน)":"Private (uninsured)","Refractory HT: SBP/DBP ≥ 140/90 mmHg ขณะรับยาลดความดันโลหิต ≥ 3 กลุ่ม":"Refractory HT: SBP/DBP ≥ 140/90 mmHg while on ≥ 3 classes of antihypertensives","S/N ขาย":"S/N (sold)","S/N ทดลอง":"S/N (trial)","S/N เครื่องที่ขาย":"S/N of the device sold","Sales ที่รับผิดชอบ":"Responsible Sales","Sales ผู้รับผิดชอบ":"Responsible Sales","Save เป็น .csv แล้ว upload กลับเข้าระบบ":"Save as .csv and upload back to the system","Score/อ่านผล":"Score/Reading","Serial No., ประกัน, หมายเหตุ...":"Serial No., warranty, remarks...","Sleep Tech วันนี้":"Sleep Tech today","Sleep Tech เดือนนี้":"Sleep Tech this month","Sleep Tech — ดูตารางและยืนยันเวร":"Sleep Tech — view schedule and confirm shifts","Slot วันนี้":"Today's slots","Stroke / โรคสมองขาดเลือด":"Stroke","Time < 90% (นาที)":"Time < 90% (min)","Total Sleep Time (นาที)":"Total Sleep Time (min)","Upload ไฟล์ที่กรอกแล้ว":"Upload the completed file","[ต่อเนื่องจาก Sleep Test]":"[Continued from Sleep Test]","[เลื่อนนัด] {n}":"[Rescheduled] {n}","cap 1/วัน":"cap 1/day","case ทุกแพทย์":"cases (all doctors)","case รวม":"total cases","{n} case · {n} ฿":"{n} cases · {n} ฿","{n} case รอกรอก Sleep Report":"{n} cases awaiting Sleep Report","{n} ครั้ง":"{n} times","{n} ครั้ง/ชม.":"{n} events/hr","{n} ซม.":"{n} cm","{n} บาท":"{n} baht","{n} ปี":"{n} yrs","{n} ยกเลิก":"{n} cancelled","{n} ฿":"{n} ฿","{n} โรงพยาบาล":"{n} hospitals","{n} — ทดลอง CPAP {n} วัน":"{n} — CPAP trial {n} days","· กำลังทดลอง":"· On trial","· ขยายเวลาแล้ว":"· Extended","· รอซื้อ":"· Awaiting purchase","· เหลืออีก":"· remaining","ก.ค.":"Jul","ก.พ.":"Feb","ก.ย.":"Sep","กรกฎาคม":"July","กรณีไม่มีแพทย์เฉพาะทาง:":"If there is no specialist:","กรม":"Dept.","กรมบัญชี":"Comptroller General's Dept.","กรมบัญชีกลาง":"Comptroller General's Department","กรรณิกา ศรีลาพัฒน์":"Kannika Srilapat","กรอก PIN":"Enter PIN","กรอก PIN เพื่อยืนยัน":"Enter PIN to confirm","กรอก PIN ใหม่":"Enter new PIN","กรอก Sleep Report":"Fill in Sleep Report","กรอก Sleep Report และเลือกชื่อแพทย์":"Fill in Sleep Report and select doctor","กรองเฉพาะยอดขายของ Sales คนนี้":"Filter to this Sales person's sales only","กรุงเทพ ชร.":"Bangkok Hospital Chiang Rai","กรุงเทพฯ":"Bangkok","กรุณากรอก HN":"Please enter HN","กรุณากรอกชื่อ-นามสกุล":"Please enter full name","กรุณากรอกชื่อ-นามสกุลผู้ป่วย":"Please enter the patient's full name","กรุณากรอกชื่อผู้ป่วย":"Please enter the patient's name","กรุณากรอกชื่อแพทย์ (ภาษาอังกฤษตามที่ใช้ใน Report)":"Please enter the doctor's name (in English as used in the Report)","กรุณากรอกรายละเอียดเครื่องทดลองด้านล่าง":"Please fill in the trial device details below","กรุณากรอกเลขใบอนุญาต เช่น ว. 12345":"Please enter license number, e.g. ว. 12345","กรุณาเลือก รพ.":"Please select a hospital","กรุณาเลือกไฟล์ .pdf เท่านั้น":"Please select a .pdf file only","กรุณาแจ้งและอธิบายหลักเกณฑ์การรับประกันแก่ผู้ประกันตน":"Please inform and explain the warranty terms to the insured","กลับ":"Back","กันยายน":"September","การดำเนินการนี้ไม่สามารถย้อนกลับได้":"This action cannot be undone","การตรวจวัดเหมือนชนิดที่ ๑ เว้นแต่ไม่มีเจ้าหน้าที่เฝ้า":"Same measurements as Type 1, but without a staff member monitoring","การทดลอง / การซื้อเครื่อง CPAP":"CPAP trial / purchase","การรับประกัน":"Warranty","การรับประกันครอบคลุมเฉพาะการ":"Warranty covers only","การรับประกันครอบคลุมเฉพาะการตรวจสอบ ซ่อม หรือเปลี่ยนชิ้นส่วน":"Warranty covers only inspection, repair or replacement of parts","การเสื่อมสภาพตามอายุ เช่น เสียงลม เสียงจากการหายใจ":"Age-related wear, e.g. airflow noise, breathing noise","การเสื่อมสภาพตามอายุการใช้งาน (เสียงลม, เสียงจากการหายใจ)":"Age-related wear (airflow noise, breathing noise)","การใช้งานเฉลี่ยไม่เกิน 12 ชม./วัน เพื่อรักษา OSA":"Average use not exceeding 12 hrs/day for OSA treatment","การใช้งานเฉลี่ยไม่เกิน 12 ชม./วัน เพื่อรักษาภาวะหยุดหายใจขณะหลับ":"Average use not exceeding 12 hrs/day for treating sleep apnea","กำลังจะลบ":"About to delete","กำลังทดลอง":"On trial","กำลังบันทึก…":"Saving…","กำลังย้าย":"Moving","กำลังย้าย:":"Moving:","กำลังอ่านไฟล์...":"Reading file...","กำลังเข้าสู่ระบบ…":"Signing in…","กำลังโหลด SheetJS กรุณารอสักครู่แล้วลองใหม่":"Loading SheetJS, please wait and try again","กำหนดคืนเครื่อง":"Device return due date","กุมภาพันธ์":"February","ก่อนส่งมอบเครื่อง":"Before device handover","ขนาด":"Size","ขนาด Mask":"Mask size","ขยาย":"Extend","ขยายการทดลอง":"Extend trial","ขยายการทดลอง (กำหนดคืนเดิม:":"Extend trial (current return date:","ขยายเวลา":"Extend period","ขยายเวลา (ครั้ง)":"Extension (times)","ขอทดลองเครื่อง CPAP":"Request CPAP trial","ขอบเขตการให้บริการตามการรับประกัน":"Scope of warranty service","ขอบเขตที่ครอบคลุม":"Covered scope","ขอบเขตที่ไม่ครอบคลุม":"Not covered","ขายทั้งหมด":"Total sales","ขายและทดลองเครื่อง CPAP เท่านั้น — ไม่มี PSG / capacity":"CPAP sales and trials only — no PSG / capacity","ข้อความถึง รพ.":"Message to hospital","ข้อมูล":"Data","ข้อมูลการซื้อเครื่อง":"Device purchase information","ข้อมูลติดต่อ":"Contact information","ข้อมูลปัจจุบันจะถูก":"Current data will be","ข้อมูลผู้ป่วย":"Patient information","ข้อมูลลับ":"Confidential","ข้อมูลส่วนตัว":"Personal information","ข้าราชการ":"Civil servant","ข้าวฟ่าง":"Khaofang","คน)":"persons)","ครบวงจร ตั้งแต่นัดหมาย → ผลออก → ทดลองเครื่อง":"Complete workflow from appointment → results → device trial","ครอบคลุม":"Covered","ครั้ง":"times","ครึ่งคืน (Dx+Tx)":"Split night (Dx+Tx)","คลิกเพื่ออัปโหลดสัญญา":"Click to upload contract","คลิกเพื่ออัปโหลดใบเสนอราคา":"Click to upload quotation","คลิกเพื่อเลือกไฟล์ PDF":"Click to select a PDF file","คลิกเพื่อแนบ PDF ผลทดลองรุ่นนี้":"Click to attach the trial result PDF for this model","คลิกเพื่อแนบ Sleep Report PDF":"Click to attach Sleep Report PDF","คลิกเพื่อแนบ Trial Report PDF":"Click to attach Trial Report PDF","ความบกพร่องจากกระบวนการผลิต หรือชิ้นส่วนภายในผิดปกติ":"Manufacturing defects or abnormal internal components","ความบกพร่องจากกระบวนการผลิต หรือชิ้นส่วนภายในเครื่องผิดปกติ":"Manufacturing defects or abnormal internal components of the device","คอม":"Comm.","คอม:":"Comm.:","คอมมิชชัน (%)":"Commission (%)","คอลัมน์: HN · ชื่อ · เบอร์ · วันนัด · ประเภท · สิทธิ์ · โรคประจำตัว":"Columns: HN · Name · Phone · Appt date · Type · Coverage · Underlying disease","คะแนน 0–8":"Score 0–8","คำแนะนำ":"Recommendation","คืน":"Return","คืนสถานะ":"Restore status","คืนเครื่องแล้ว":"Device returned","คุณสมบัติเครื่อง":"Device specifications","คุณสมบัติเครื่องอัดอากาศแรงดันบวก (PAP)":"Positive airway pressure (PAP) device specifications","คุณสมบัติแพทย์ผู้สั่งใช้เครื่อง":"Qualifications of the prescribing doctor","คุณสมบัติแพทย์ผู้สั่งใช้เครื่อง PAP":"Qualifications of the PAP prescribing doctor","ค่า AHI (events/hr)":"AHI (events/hr)","ค่า Default":"Default","ค่า Score (บาท)":"Score fee (baht)","ค่า Score/อ่านผล (บาท)":"Score/Reading fee (baht)","ค่าคอม %":"Commission %","ค่าคอม % (Admin)":"Commission % (Admin)","ค่าคอม % (Default 2%)":"Commission % (Default 2%)","ค่าคอม (บาท)":"Commission (baht)","ค่าคอมรวม":"Total commission","ค่าคอมรวม (Admin)":"Total commission (Admin)","ค่าตอบแทนจะคำนวณตาม case ต่อวันต่อ รพ. — Export Excel จะแสดงค่าตอบแทนรายผู้ป่วยอัตโนมัติ":"Compensation is calculated per case per day per hospital — Excel export shows per-patient compensation automatically","ค่าติด (บาท)":"Standby fee (baht)","ค่าติด 1 case/วัน (บาท)":"Fee for 1 case/day (baht)","ค่าติด 2+ case/วัน/case (บาท)":"Fee for 2+ cases/day/case (baht)","ค่าอ่านผลต่อ case (บาท) — แยกตามสิทธิ์การรักษา":"Reading fee per case (baht) — by coverage type","ค่าอ่านผลรายเดือน":"Monthly reading fees","ค่าเดินทาง ค่าขนส่ง ค่าเช่าเครื่องทดแทน หรือความเสียหายทางอ้อม":"Travel, transport, replacement device rental or indirect damages","ค้นจาก HN":"Search by HN","ค้นจากชื่อ":"Search by name","ค้นจากเบอร์":"Search by phone","ค้นหา":"Search","ค้นหาข้ามทุกเดือน ทุกปีได้เลย":"Search across all months and years","ค้นหาชื่อ / HN...":"Search name / HN...","ค้นหาชื่อ / ใบอนุญาต / สาขา":"Search name / license / specialty","ค้นหาผู้ป่วย":"Patient search","ค้นหาโรงพยาบาล...":"Search hospital...","งดให้บริการ":"Service suspended","งดให้บริการชั่วคราว":"Service temporarily suspended","งดให้บริการวันนี้":"Service suspended today","ง่วงปานกลาง":"Moderately sleepy","ง่วงมาก":"Very sleepy","ง่วงเล็กน้อย":"Slightly sleepy","จ":"Mon","จองวันที่1/10/69":"Booked 1/10/69","จองวันที่1/7/69":"Booked 1/7/69","จะถูกยกเลิก กรุณาระบุเหตุผล":"will be cancelled, please give a reason","จังหวัด":"Province","จัดการ CPAP Sales":"Manage CPAP Sales","จัดการ Sleep Technician":"Manage Sleep Technicians","จัดการข้อมูล":"Manage data","จัดการข้อมูลแพทย์":"Doctor Management","จัดการข้อมูลแพทย์ — ประวัติและค่าอ่านผล":"Doctor Management — Profiles & Reading Fees","จัดการสัญญาและใบเสนอราคา":"Manage contracts and quotations","จัดการโรงพยาบาล":"Hospital Management","จันทร์":"Monday","จำนวน case":"Number of cases","จิตแพทย์การนอนหลับ":"Sleep psychiatrist","จุฬาฯ":"Chulalongkorn","ชญานิศ พอจิต":"Chayanit Porjit","ชนภา สังข์ช่วย":"Chanapa Sangchuay","ชนิด":"Type","ชนิด PSG":"PSG type","ชลบุรี":"Chonburi","ชิ้น":"pcs","ชื่อ":"Name","ชื่อ (อังกฤษ — แสดงใน Report)":"Name (English — shown on Report)","ชื่อ (อังกฤษ)":"Name (English)","ชื่อ Sales (Admin)":"Sales name (Admin)","ชื่อ Tech":"Tech name","ชื่อ-นามสกุล":"Full name","ชื่อ-นามสกุล (ภาษาอังกฤษ)":"Full name (English)","ชื่อ-นามสกุล (ภาษาไทย)":"Full name (Thai)","ชื่อ-นามสกุล (อังกฤษ)":"Full name (English)","ชื่อ-นามสกุล (ไทย)":"Full name (Thai)","ชื่อ-นามสกุล *":"Full name *","ชื่อ-นามสกุล Sales คนใหม่":"Full name of new Sales person","ชื่อผู้ป่วย":"Patient name","ชื่อย่อ":"Short name","ชื่อเต็ม เช่น รพ. จุฬาลงกรณ์":"Full name, e.g. Chulalongkorn Hospital","ชื่อเล่น":"Nickname","ชื่อเล่น (ไม่บังคับ)":"Nickname (optional)","ชื่อเล่น:":"Nickname:","ชื่อเหล่านี้จะแสดงใน Sale Report 3N และ Dropdown เลือก Sales":"These names will appear in the Sale Report 3N and the Sales dropdown","ซื้อกับบริษัท":"Bought from a company","ซื้อกับบริษัทอื่น":"Bought from another company","ซื้อกับบริษัทอื่น (ชื่อบริษัท)":"Bought from another company (company name)","ซื้อกับบริษัทอื่น (หมายเหตุ)":"Bought from another company (note)","ซื้อหลังทดลอง":"Purchased after trial","ซื้อเครื่อง":"Buy device","ซื้อแล้ว":"Purchased","ซื้อแล้ว (เดือนนี้)":"Purchased (this month)","ซื้อโดยไม่ทดลอง":"Purchase without trial","ซ่อนตารางทั้งปี":"Hide full-year table","ซ้ำ":"Duplicate","ฐานข้อมูลกลาง (Cloud) ยังว่างอยู่":"Central database (Cloud) is empty","ดาวน์โหลด Template":"Download Template","ดาวน์โหลดไฟล์ Template (.csv) แล้วกรอกข้อมูลผู้ป่วยใน Excel หรือ Google Sheets":"Download the Template file (.csv), then fill in patient data in Excel or Google Sheets","ดาวน์โหลดไม่สำเร็จ":"Download failed","ดีบุก":"Dibuk","ดึงนัดหมายทั้งหมดออกเป็น":"Export all appointments as","ดู":"View","ดู / Print":"View / Print","ดู / Print รายงาน Sleep Report":"View / Print Sleep Report","ดู/เพิ่ม/แก้ไขทุก รพ.":"View / add / edit all hospitals","ดูตาราง →":"View schedule →","ดูตารางทั้งปี":"View full-year table","ดูทั้งหมด":"View all","ดูทั้งหมด →":"View all →","ดูทุก รพ. + ยืนยันเวร":"View all hospitals + confirm shifts","ต.ค.":"Oct","ตรวจสอบ ซ่อมแซม หรือเปลี่ยนชิ้นส่วน":"Inspection, repair or replacement of parts","ตรวจแล้ว":"Tested","ตัดสินใจ":"Decision","ตัวอย่าง 1 รายการ":"1 sample row","ตัวเลขล้วน ไม่ต้องมีขีด":"Digits only, no dashes","ตั้งค่า PIN":"PIN Settings","ตั้งค่า PIN เจ้าหน้าที่":"Staff PIN Settings","ตั้งค่า PIN เจ้าหน้าที่ 3N":"3N Staff PIN Settings","ตั้งเป็นวันหยุดบริษัท":"Set as company holiday","ตั้งแต่":"From","ตารางนัดหมายรายเดือน":"Monthly Appointment Calendar","ตารางเวร":"Shift Schedule","ตารางเวร Sleep Tech":"Sleep Tech Shift Schedule","ตำแหน่ง":"Position","ติด 1 case":"Standby 1 case","ติด 2+ case":"Standby 2+ cases","ติดตามการทดลอง CPAP และ request การทดลอง CPAP":"CPAP Trial Tracking & Trial Requests","ติดตามผลการรักษากับสถานพยาบาลที่ใช้สิทธิ์ต่อเนื่อง":"Follow up treatment at the hospital where the insured continues to use their benefit","ติดตามอาการ":"Follow-up","ติดต่อแล้ว":"Contacted","ตุลาคม":"October","ต่อชิ้น (ครั้งที่ ๒ เป็นต้นไป — ใช้อยู่ชำรุด/ใช้งานไม่ได้ ≤ 1 ชิ้น/ปี)":"per piece (2nd time onward — current one damaged/unusable, ≤ 1 piece/year)","ต่อชิ้น (ครั้งที่ ๒ เป็นต้นไป) — ใช้อยู่ชำรุด/ใช้งานไม่ได้ ≤ 1 ชิ้น/ปี":"per piece (2nd time onward) — current one damaged/unusable, ≤ 1 piece/year","ต่อชุด — รวมตัวเครื่อง ท่อต่อ อุปกรณ์ครบถ้วน พร้อมใช้งาน":"per set — complete device, tubing and accessories, ready to use","ต่อชุด — ใช้ร่วมกับหน้ากากครอบจมูกหรือปาก":"per set — used with a nasal or full-face mask","ต่อเครื่อง":"per unit","ต้องการยานอนหลับ":"Requires sleeping pills","ต้องติดตามผลการรักษากับสถานพยาบาลที่ใช้สิทธิ์ต่อเนื่อง":"Treatment follow-up with the hospital where the insured continues to use their benefit is required","ต้องนำเครื่องตรวจเช็ค/บำรุงรักษาอย่างน้อย ปีละ 1 ครั้ง (หากไม่ทำ → สิ้นสุดการรับประกัน)":"The device must be inspected/serviced at least once a year (otherwise the warranty ends)","ต้องเป็นเครื่องที่ผ่านการรับรองคุณภาพมาตรฐานจากสำนักงาน อย.":"The device must be quality-certified by the Thai FDA","ต้องเป็นเครื่องที่ผ่านการรับรองคุณภาพมาตรฐานจากสำนักงานคณะกรรมการอาหารและยา (อย.)":"The device must be quality-certified by the Food and Drug Administration (Thai FDA)","ถึง":"To","ทดลอง CPAP":"CPAP trial","ทดลอง:":"Trial:","ทดลองเครื่อง":"Device trial","ทดลองเครื่องกับ บริษัท สามเอ็น จำกัด":"Device trial with 3N Co., Ltd.","ทดลองเครื่องต่อ":"Continue trial","ทดลองเสร็จ":"Trial finished","ทดลองเสร็จสิ้น — รับเครื่องคืนแล้ว":"Trial finished — device returned","ทดลองเสร็จแล้ว":"Trial finished","ทดลองแล้ว":"Tried","ทั้งคืน (≥6 ชม.)":"Whole night (≥6 hrs)","ทั้งหมด":"All","ที่":"at","ทุก Sales":"All Sales","ทุก รพ.":"All hospitals","ทุก_Sales":"All_Sales","ทุก_รพ":"All_hospitals","ทุกท่า":"All positions","ธ.ค.":"Dec","ธันวาคม":"December","น.ส./นาย/นาง":"Ms./Mr./Mrs.","นัดทั้งหมด":"All appointments","นัดฟังผล":"Results appointment","นัดฟังผล PSG":"PSG results appointment","นัดฟังผลหลังทดลอง":"Post-trial results appointment","นัดรับเครื่อง":"Device pickup appointment","นัดวันนี้":"Today's appointments","นัดหมาย":"Appointments","นัดหมาย · รพ. · Sleep Tech · เวร · การตั้งค่าทั้งหมด":"Appointments · Hospitals · Sleep Tech · Shifts · All settings","นัดหมายของ":"Appointments of","นับจากวันส่งมอบเครื่อง":"Counted from the device handover date","นับตาม \"วันที่อ่านผล\" ในรอบบิล 26–25 · คลิกแถวเพื่อดูรอบนั้นในการ์ดด้านล่าง":"Counted by \"reading date\" within the 26–25 billing cycle · click a row to see that cycle in the cards below","นำหน้าด้วยคำนำหน้า เช่น นาย/น.ส./นาง":"Start with a title, e.g. Mr./Ms./Mrs.","นำเข้า Excel":"Import Excel","นำเข้าข้อมูลเดิมเข้า Cloud":"Import existing data into Cloud","นำเข้านัดหมายจาก Excel / CSV":"Import appointments from Excel / CSV","นำเครื่องตรวจเช็ค/บำรุงรักษาอย่างน้อย ปีละ 1 ครั้ง (หากไม่ทำ → สิ้นสุดการรับประกันทันที)":"Bring the device for inspection/servicing at least once a year (otherwise the warranty ends immediately)","น้ำหนัก (กก.)":"Weight (kg)","น้ำหรือของเหลวเข้าเครื่อง / เครื่องตกหล่นหรือถูกกระแทก":"Water or liquid entering the device / device dropped or hit","น้ำเข้าเครื่อง, ตกหล่น, แมลงหรือสิ่งแปลกปลอมเข้า":"Water in the device, dropped, insects or foreign objects entering","บ. อื่น: {n}":"Other co.: {n}","บริษัท":"Company","บริษัท สามเอ็น จำกัด":"3N Co., Ltd.","บริษัท สามเอ็น จำกัด รับประกันเครื่อง CPAP/BiPAP":"3N Co., Ltd. warranty for CPAP/BiPAP devices","บริษัทที่จำหน่ายต้องมีระบบติดตามผลและให้ความรู้แก่ผู้ประกันตน (PAP Education)":"The selling company must have a follow-up system and educate the insured (PAP Education)","บริษัทที่จำหน่ายเครื่องต้องมีระบบติดตามผลและให้ความรู้แก่ผู้ประกันตน (PAP Education)":"The company selling the device must have a follow-up system and educate the insured (PAP Education)","บริษัทที่ผู้ป่วยซื้อ เช่น HN care, Med Tech...":"Company the patient bought from, e.g. HN care, Med Tech...","บริษัทหยุด":"Company closed","บริษัทอื่นที่ทดลอง (ลำดับ/วันที่)":"Other companies trialed (order/date)","บริษัทอื่นที่ผู้ป่วยทดลอง / ติดต่อ (เพื่อดู Timeline)":"Other companies the patient trialed / contacted (for the timeline)","บริษัทอื่นๆ (พิมพ์ชื่อ)":"Other companies (type name)","บัญชีนี้ยังไม่มีสิทธิ์ในระบบ":"This account has no access to the system yet","บัญชีไม่ตรงกับที่เลือก":"Account does not match the selection","บันทึก":"Save","บันทึก PIN":"Save PIN","บันทึก Report":"Save Report","บันทึก → ซื้อกับบริษัทอื่น":"Save → Bought from another company","บันทึก → ซื้อแล้ว":"Save → Purchased","บันทึกการขยาย":"Save extension","บันทึกการซื้อ":"Save purchase","บันทึกการทดลอง CPAP":"Save CPAP trial","บันทึกข้อมูลทั้งหมดเป็นไฟล์":"Save all data as a file","บันทึกทั้งหมด":"Save all","บันทึกนัดหมาย":"Save appointment","บันทึกสัญญา":"Save contract","บันทึกอัตโนมัติ":"Auto-save","บันทึกเรียบร้อย":"Saved successfully","บันทึกแล้ว ·":"Saved ·","บันทึกแล้ว ✓":"Saved ✓","บันทึกแล้ว!":"Saved!","บันทึกไฟล์":"Save file","บันทึกไม่สำเร็จ: {n}":"Save failed: {n}","บาท":"baht","บาท (":"baht (","บาท จาก":"baht from","บาท/case":"baht/case","ปกติ":"Normal","ปฏิทิน":"Calendar","ปฏิทิน Sleep Technician":"Sleep Technician Calendar","ปฏิทิน Tech":"Tech Calendar","ประกัน":"Insurance","ประกันสังคม":"Social Security","ประกันสังคม / เงินสด / ข้าราชการ / ประกันสุขภาพ / รัฐวิสาหกิจ":"Social Security / Cash / Civil Servant / Health Insurance / State Enterprise","ประกันสังคม | เงินสด | ข้าราชการ | ประกันสุขภาพ | รัฐวิสาหกิจ":"Social Security | Cash | Civil Servant | Health Insurance | State Enterprise","ประกันสุขภาพ":"Health Insurance","ประวัติ":"Profile","ประวัติการขยาย":"Extension history","ประวัติแพทย์และค่าอ่านผล":"Doctor profile and reading fees","ประวัติและข้อมูลติดต่อ":"Profile and contact information","ประเภทการตรวจ":"Test type","ประเภทตรวจ:":"Test type:","ประเภทนัด":"Appointment type","ประเภทนัดหมาย *":"Appointment type *","ปลอดภัย":"Secure","ปสค./กรม:":"SSO/Dept.:","ปสส.":"SSO","ปิด":"Close","ปิดใช้งาน":"Inactive","ปี":"Year","ปี {n}":"Year {n}","ปี{n}":"Year {n}","ผลการตัดสินใจ":"Decision result","ผลการทดลองจาก 3N":"Trial results from 3N","ผลตรวจ PSG = AHI":"PSG result = AHI","ผลตรวจการนอนหลับ (Sleep Test / PSG)":"Sleep test results (Sleep Test / PSG)","ผลทดลอง.pdf":"trial_result.pdf","ผลออก 14 วัน":"Results in 14 days","ผลออกแล้ว":"Results ready","ผลออกแล้ว ยังไม่มีแพทย์อ่าน":"Results ready, no doctor has read yet","ผลออกใน {n} วัน":"Results in {n} days","ผู้ป่วย {n} มีนัดทดลอง CPAP อยู่แล้วในระบบ":"Patient {n} already has a CPAP trial appointment in the system","ผู้ป่วยขอเลื่อน":"Patient requested reschedule","ผู้ป่วยซื้อเครื่องกับบริษัทอื่น (ไม่นับเป็นยอดขาย 3N)":"Patient bought a device from another company (not counted as 3N sales)","ผู้ป่วยติดธุระ":"Patient had other commitments","ผู้ป่วยต้องผ่าน":"Patient must pass","ผู้ป่วยไม่สบาย":"Patient unwell","ผู้รับบริการต้องแสดงหลักฐานยืนยันตัวตนเมื่อนำเครื่องเข้ารับบริการ":"The client must show proof of identity when bringing the device for service","พ":"Wed","พ.ค.":"May","พ.ย.":"Nov","พฤ":"Thu","พฤศจิกายน":"November","พฤษภาคม":"May","พฤหัส":"Thursday","พิมพ์ชื่อ Mask...":"Type mask name...","พิมพ์ชื่อ, HN หรือเบอร์โทรด้านบน":"Type a name, HN or phone number above","พิมพ์ชื่อผู้ป่วย, HN, หรือเบอร์โทร...":"Type patient name, HN, or phone...","พุธ":"Wednesday","ฟังผลแล้ว":"Results received","ภาพรวมทีม":"Team overview","ภายใต้เงื่อนไขต่อไปนี้":"Under the following conditions","ภาวะหัวใจล้มเหลว":"Heart failure","ภูเก็ต":"Phuket","ม.ค.":"Jan","มกราคม":"January","มิ.ย.":"Jun","มิถุนายน":"June","มี.ค.":"Mar","มีนาคม":"March","มีระดับความรุนแรงของโรคหยุดหายใจขณะหลับจากการอุดกั้นระดับมาก (AHI ≥ 30 ครั้ง/ชม.)":"Severe obstructive sleep apnea (AHI ≥ 30 events/hr)","มีเจ้าหน้าที่เฝ้าติดตามขณะตรวจทั้งคืน":"Staff monitor throughout the whole night of testing","มีแพทย์ชื่อนี้อยู่แล้ว":"A doctor with this name already exists","ยก":"Lift","ยกเลิก":"Cancel","ยกเลิก)":"Cancel)","ยกเลิกการทดลอง":"Cancel trial","ยกเลิกนัด":"Cancel appointment","ยกเลิกนัดหมาย":"Cancel appointment","ยกเลิกนัดหมาย — ระบุเหตุผล":"Cancel appointment — give a reason","ยกเลิกวันหยุดบริษัท":"Cancel company holiday","ยกเลิกโดย รพ.":"Cancelled by hospital","ยอดขาย":"Sales","ยอดขายรวม":"Total sales","ยอดขายรายเดือน ปี":"Monthly sales, year","ยอดค่าบริการ Sleep Test แยกตาม รพ.":"Sleep Test service fees by hospital","ยอดค่าบริการแยกตาม Sleep Tech":"Service fees by Sleep Tech","ยังไม่ assign":"Not yet assigned","ยังไม่ assign Tech วันนี้":"No Tech assigned today","ยังไม่ตัดสินใจ":"Undecided","ยังไม่มี":"None yet","ยังไม่มีการซื้อ":"No purchase yet","ยังไม่มีข้อมูลรอบนี้":"No data for this cycle yet","ยังไม่มีข้อมูลในรอบนี้":"No data in this cycle yet","ยังไม่มีนัด":"No appointments yet","ยังไม่มีนัดหมาย":"No appointments yet","ยังไม่มีรายชื่อ Sales — กรอกชื่อแล้วกด \"เพิ่ม\" ด้านบนค่ะ":"No Sales people yet — type a name and press \"Add\" above","ยังไม่มีเวรเดือนนี้":"No shifts this month","ยังไม่วางบิล":"Not yet invoiced","ยังไม่ได้นัดรับเครื่อง":"Device pickup not yet scheduled","ยานอนหลับ":"Sleeping pills","ยินดีต้อนรับ":"Welcome","ยี่ห้อ":"Brand","ยี่ห้อที่ขอ":"Requested brand","ยืนยัน":"Confirm","ยืนยันยกเลิก":"Confirm cancellation","ยืนยันยกเลิกนัด":"Confirm appointment cancellation","ยืนยันลบ":"Confirm delete","ยืนยันว่าต้องการลบนัดหมายนี้ออกจากระบบ":"Confirm that you want to delete this appointment from the system","ยืนยันเลื่อนนัด":"Confirm reschedule","ยืนยันแล้ว":"Confirmed","ย้ายวัน":"Move day","รพ.":"Hospital","รพ. กรุงเทพ BHQ":"Bangkok Hospital BHQ","รพ. กรุงเทพ เชียงราย":"Bangkok Hospital Chiang Rai","รพ. ขอปิดห้อง":"Hospital closed the room","รพ. ขอเลื่อน":"Hospital requested reschedule","รพ. จุฬาลงกรณ์":"Chulalongkorn Hospital","รพ. ดีบุก ภูเก็ต":"Dibuk Hospital Phuket","รพ. ทำ Sleep Test ปกติ มี capacity และราคา PSG":"Hospital performs regular Sleep Tests, with capacity and PSG price","รพ. บางปะกอก 3":"Bangpakok 3 Hospital","รพ. บางปะกอก 8":"Bangpakok 8 Hospital","รพ. บางปะกอก สมุทรปราการ":"Bangpakok Samut Prakan Hospital","รพ. พญาไท ศรีราชา":"Phyathai Sriracha Hospital","รพ. ราชพิพัฒน์":"Rajavithi Hospital","รพ. ราษฎร์บูรณะ":"Rasdabuna Hospital","รพ. วิภาราม":"Vibharam Hospital","รพ. สมิติเวช ศรีนครินทร์":"Samitivej Srinakarin Hospital","รพ. โอเวอร์บรูค เชียงราย":"Overbrook Hospital Chiang Rai","รวม (บาท)":"Total (baht)","รวมค่าอ่านผลรอบนี้":"Total reading fees this cycle","รหัส":"Code","รอ PDF":"Awaiting PDF","รอ Sales ติดต่อนัดทดลองเครื่อง":"Awaiting Sales to arrange the device trial","รอ Sales บันทึกข้อมูลการทดลอง":"Awaiting Sales to record trial data","รอ Sales บันทึกข้อมูลเครื่องทดลอง":"Awaiting Sales to record trial device data","รอกรอก Report":"Awaiting Report","รองรับ .pdf เท่านั้น (ไฟล์จะเก็บในระบบ)":".pdf only (file is stored in the system)","รองรับทั้ง format นี้ และ format Excel ของ รพ. โดยตรง":"Supports this format and the hospitals' own Excel format","รองรับหลายรายการในครั้งเดียว":"Multiple entries at once supported","รองรับเฉพาะไฟล์ PDF, JPG, PNG":"PDF, JPG, PNG files only","รองรับไฟล์:":"Supported files:","รอซื้อ {n} ราย":"{n} awaiting purchase","รอซื้อเครื่อง":"Awaiting device purchase","รอตรวจ":"Awaiting test","รอทดลอง":"Awaiting trial","รอบ":"Cycle","รอบคอ":"Neck circumference","รอบคอ (ซม.)":"Neck circumference (cm)","รอบนี้อ่านผล":"Read this cycle","รอบบิล (":"Billing cycle (","รอผลการตรวจ — Tech / Admin กำลังดำเนินการ":"Awaiting test results — Tech / Admin in progress","รอแพทย์อ่านผล":"Awaiting doctor's reading","ระดับ":"Level","ระดับความรุนแรงมาก (AHI ≥ 30 ครั้ง/ชม.)":"Severe (AHI ≥ 30 events/hr)","ระดับปานกลาง (AHI 15–29 ครั้ง/ชม.) ร่วมกับโรคใดโรคหนึ่ง:":"Moderate (AHI 15–29 events/hr) with any one of the following:","ระบบ":"System","ระบบการนัดหมายตรวจการนอนหลับ":"Sleep Test Appointment System","ระบบจัดการผู้ป่วย Sleep Test & CPAP":"Sleep Test & CPAP Patient Management System","ระบุรุ่น Mask":"Specify mask model","ระบุรุ่น Mask...":"Specify mask model...","ระบุเหตุผล...":"Specify reason...","ระบุเหตุผลการยกเลิก":"Specify cancellation reason","ระบุเหตุผลอื่นๆ...":"Specify other reasons...","ระบุโรค เช่น DM, HT (ถ้าไม่มีเว้นว่าง)":"Specify conditions, e.g. DM, HT (leave blank if none)","ระยะเวลา":"Duration","รัฐบาล":"Government","รัฐวิสา":"State Ent.","รัฐวิสาหกิจ":"State Enterprise","รับประกันตัวเครื่อง CPAP/BiPAP":"Warranty for the CPAP/BiPAP device itself","รับเครื่องแล้ว":"Device received","รับเงินแล้ว":"Payment received","ราคา":"Price","ราคา (บาท)":"Price (baht)","ราคา:":"Price:","ราคาขาย (บาท)":"Sale price (baht)","ราคาตรวจ PSG (บาท)":"PSG test price (baht)","ราคาตรวจ PSG ต่อ case (บาท)":"PSG test price per case (baht)","ราคาต่อ case (บาท)":"Price per case (baht)","ราคาเครื่อง (บาท)":"Device price (baht)","ราชการ":"Government","ราชพิพัฒน์":"Rajavithi","ราย":"cases","ราย → กดดูรายชื่อ":"cases → click to see the list","ราย...":"cases...","รายการ":"Item","รายการ)":"items)","รายการขาย (":"Sales list (","รายการที่ค้นพบสำหรับ":"Results found for","รายงาน":"Reports","รายงาน →":"Reports →","รายงานสรุป":"Summary Reports","รายชื่อ Sales (":"Sales list (","รายชื่อ-นามสกุล":"Full names","รายชื่อผู้ป่วย":"Patient list","รายชื่อผู้ป่วย (":"Patient list (","รายบุคคล":"Individual","รายปี":"Yearly","รายเดือน":"Monthly","รายได้ PSG":"PSG revenue","รายได้ PSG รวม":"Total PSG revenue","รายได้ค่าตรวจ PSG":"PSG test revenue","รายได้รวม (บาท)":"Total revenue (baht)","ราษฎร์บูรณะ":"Rasdabuna","รุ่น / เหตุผล (ถ้าทราบ) เช่น ราคาถูกกว่า":"Model / reason (if known), e.g. cheaper price","รุ่น CPAP":"CPAP model","รุ่น Mask":"Mask model","รุ่น Mask + ขนาด":"Mask model + size","รุ่น Mask ที่ซื้อ":"Mask model purchased","รุ่นทดลองที่ 1":"Trial model 1","รุ่นทดลองที่ 2":"Trial model 2","รุ่นทดลองที่ 3":"Trial model 3","รุ่นที่":"Model no.","รุ่นที่ขอ":"Requested model","รุ่นที่ซื้อ":"Model purchased","รุ่นที่ทดลอง":"Model trialed","รุ่นหน้ากาก (Mask)":"Mask model","รุ่นเครื่อง":"Device model","รุ่นเครื่อง CPAP/BiPAP":"CPAP/BiPAP model","รูปแบบข้อความที่รองรับ":"Supported message formats","ลบ":"Delete","ลบ PIN":"Delete PIN","ลบถาวร":"Delete permanently","ลบที่นำเข้าล่าสุด":"Delete latest import","ลบนัดหมาย":"Delete appointment","ลบรุ่นนี้":"Delete this model","ลบรูป":"Remove photo","ลองค้นด้วยชื่อเต็ม, HN, หรือเบอร์โทรอีกครั้ง":"Try again with the full name, HN, or phone number","ลำดับ":"No.","ลำดับทดลอง:":"Trial order:","ลำดับทดลองกับ 3N":"Trial order with 3N","ลำดับทดลองกับบริษัทต่างๆ:":"Trial order with each company:","ลำดับที่ทดลอง":"Trial order","ลำดับที่ทดลองกับ 3N (เทียบกับบริษัทอื่น)":"Trial order with 3N (vs. other companies)","ว.":"Lic.","ว. 12345":"Lic. 12345","ว. 27147":"Lic. 27147","ว. 37354":"Lic. 37354","ว. 39115":"Lic. 39115","ว. 55648":"Lic. 55648","วัน":"days","วัน ·":"days ·","วันตรวจ PSG":"PSG test date","วันทดลองที่ 1":"Trial day 1","วันทดลองที่ 2":"Trial day 2","วันทดลองที่ 3":"Trial day 3","วันทำงาน":"Working days","วันที่":"Date","วันที่:":"Date:","วันที่ขอ":"Request date","วันที่ขอทดลอง":"Trial request date","วันที่ขาย":"Sale date","วันที่ซื้อ":"Purchase date","วันที่ตรวจ":"Test date","วันที่ตรวจ PSG":"PSG test date","วันที่นัดหมาย":"Appointment date","วันที่สัญญา":"Contract date","วันที่ส่งชื่อ":"Name submission date","วันที่ออกรายงาน":"Report issue date","วันที่อ่านผล":"Reading date","วันที่เริ่มงาน":"Start date","วันที่เริ่มทดลอง":"Trial start date","วันที่ใหม่":"New date","วันนัดหมาย":"Appointment date","วันนัดหมาย (DD/MM/YYYY พ.ศ.)":"Appointment date (DD/MM/YYYY B.E.)","วันนัดใหม่":"New appointment date","วันนี้":"Today","วันหยุดนักขัตฤกษ์":"Public holidays","วันเริ่มทดลอง":"Trial start date","วางข้อความจาก Line":"Paste text from Line","วางบิลแล้ว":"Invoiced","วิภาราม":"Vibharam","ว่าง":"Available","ศ":"Fri","ศุกร์":"Friday","ส":"Sat","ส.ค.":"Aug","สถานพยาบาลต้องจัดหาเครื่องที่มีการรับประกันตัวเครื่อง ≥ 5 ปี":"The hospital must supply devices with a warranty on the device itself of ≥ 5 years","สถานะ":"Status","สถานะ CPAP ผู้ป่วย":"Patient CPAP status","สถานะ Sleep Test":"Sleep Test status","สถานะตรวจ":"Test status","สถานะนัด":"Appointment status","สถานะบิล":"Invoice status","สถานะใบแจ้งหนี้":"Invoice status","สมิติเวช":"Samitivej","สมุทรปราการ":"Samut Prakan","สรุป":"Summary","สรุปการขาย CPAP":"CPAP sales summary","สรุปภาพรวม":"Overview","สร้างนัดทดลองเครื่องให้ผู้ป่วยรายนี้":"Create a device trial appointment for this patient","สังกัด / โรงพยาบาล":"Affiliation / Hospital","สัญญา":"Contract","สัญญา:":"Contract:","สาขา / ความเชี่ยวชาญ":"Specialty / Expertise","สำหรับสถานพยาบาล:":"For hospitals:","สิงหาคม":"August","สิทธิ์:":"Coverage:","สิทธิ์การรักษา":"Coverage type","สิทธิ์นี้ผลออกภายใน 14 วัน":"Results within 14 days for this coverage","สิทธิ์ประกันสังคม":"Social Security coverage","สิทธิ์ประกันสุขภาพ":"Health insurance coverage","สิทธิ์เบิก-กรมบัญชีกลาง":"Civil servant (Comptroller General's Dept.) coverage","สิทธิ์เบิกจ่ายตรง":"Direct billing coverage","ส่งคำขอทดลองเครื่อง":"Submit device trial request","ส่งคำขอทดลองเครื่องของ {n} แล้ว — ทีม 3N จะติดต่อกลับ":"Device trial request for {n} submitted — the 3N team will contact you","ส่งรายชื่อแล้ว":"List submitted","ส่วนสูง (ซม.)":"Height (cm)","หน้ากากครอบจมูก/ปาก":"Nasal/full-face mask","หน้ากากครอบจมูก/ปาก (รหัส ๓๐๑๓)":"Nasal/full-face mask (code 3013)","หมด {n} วัน":"{n} days left","หมดสัญญาแล้ว":"Contract expired","หมายเหตุ":"Remarks","หมายเหตุ / Pressure":"Remarks / Pressure","หมายเหตุ:":"Remarks:","หมายเหตุการขาย":"Sales remarks","หมายเหตุนัดหมาย":"Appointment remarks","หมายเหตุสำหรับ รพ.":"Remarks for hospital","หมายเหตุเพิ่มเติม (ไม่บังคับ)":"Additional remarks (optional)","หมายเหตุเพิ่มเติม...":"Additional remarks...","หมายเหตุแพทย์:":"Doctor's remarks:","หลักเกณฑ์การเบิกจ่าย CPAP — ประกันสังคม":"CPAP Reimbursement Criteria — Social Security","หลังบันทึกแล้ว PIN ใหม่จะใช้งานได้ทันที — แจ้งเจ้าหน้าที่เพื่อ login ด้วย PIN ใหม่":"After saving, the new PIN works immediately — tell staff to log in with the new PIN","หลายรายการ (เว้นบรรทัด)":"Multiple entries (one per line)","ห้องเต็ม":"Room full","ห้องเต็มแล้ว ไม่สามารถเพิ่มนัดได้ (เกิน capacity)":"Room is full, cannot add more appointments (over capacity)","อยู่ระหว่างทดลองกับ บริษัท สามเอ็น จำกัด":"On trial with 3N Co., Ltd.","อย่างน้อย 3 เดือน พร้อมเอกสารยืนยันจากเครื่อง":"At least 3 months, with confirmation documents from the device","ออกจากระบบ":"Log out","อังคาร":"Tuesday","อัตราการเบิกจ่าย":"Reimbursement rates","อัตราต่อไปนี้":"The following rates","อัตราที่สำนักงานประกันสังคมกำหนด — สถานพยาบาลเบิกได้":"Rates set by the Social Security Office — hospitals may claim","อัตราที่สำนักงานประกันสังคมกำหนด — สถานพยาบาลเบิกได้ไม่เกินอัตราต่อไปนี้":"Rates set by the Social Security Office — hospitals may claim up to the following rates","อัปเดต Status":"Update Status","อัปโหลดรูป":"Upload photo","อา":"Sun","อายุ":"Age","อายุ (ปี)":"Age (years)","อายุรแพทย์/กุมารแพทย์โรคระบบการหายใจและภาวะวิกฤตฯ สาขาประสาทวิทยา":"Internist/pediatrician in respiratory & critical care, neurology","อีเมล":"Email","อื่นๆ":"Other","อื่นๆ (พิมพ์เอง)":"Other (type in)","อุปกรณ์ชำรุด / ซ่อมบำรุง":"Equipment broken / under maintenance","อุปกรณ์ไม่พร้อม":"Equipment not ready","อ่านรูปไม่ได้":"Cannot read the image","อ่านไฟล์ไม่สำเร็จ":"Failed to read file","อ่านไฟล์ไม่ได้":"Cannot read file","เกิดข้อผิดพลาด:":"An error occurred:","เกินกำหนด {n} วัน!":"Overdue by {n} days!","เข้าสู่ระบบ":"Log in","เครื่อง":"Device","เครื่อง PAP + อุปกรณ์เสริม":"PAP device + accessories","เครื่อง PAP + อุปกรณ์เสริม (รหัส ๓๐๑๒)":"PAP device + accessories (code 3012)","เครื่องต้องมีข้อมูลการใช้งาน (Usage Data) ที่ตรวจสอบได้":"The device must have verifiable Usage Data","เครื่องทดลองที่":"Trial device no.","เครื่องที่":"Device no.","เครื่องที่ขอ":"Requested device","เงินสด":"Cash","เงินสด (Self Pay)":"Cash (Self Pay)","เงินสด/ประกัน":"Cash/Insurance","เงินสด/รวิส.:":"Cash/State Ent.:","เงื่อนไข CPAP":"CPAP Criteria","เงื่อนไขการต่ออายุ:":"Renewal conditions:","เงื่อนไขการเบิกจ่าย CPAP — ประกันสังคม":"CPAP Reimbursement Criteria — Social Security","เงื่อนไขข้อใดข้อหนึ่ง":"Any one of the conditions","เงื่อนไขผู้ป่วย":"Patient conditions","เงื่อนไขสำคัญ":"Key conditions","เงื่อนไขสำคัญที่ต้องปฏิบัติ":"Key conditions to follow","เจ้าหน้าที่ไม่พร้อม":"Staff not available","เฉพาะตัวเครื่องอัดอากาศแรงดันบวก (ไม่รวม Humidifier, ท่อลม, หน้ากาก, filter)":"PAP device only (excluding humidifier, tubing, mask, filter)","เฉพาะตัวเครื่องอัดอากาศแรงดันบวก ไม่รวม Humidifier, ท่อลม, หน้ากาก, filter":"PAP device only, excluding humidifier, tubing, mask, filter","เฉลี่ย":"Average","เฉลี่ยต่อ case":"Average per case","เชียงราย":"Chiang Rai","เชื่อมต่อระบบไม่ได้ ({n})":"Cannot connect to the system ({n})","เช่น 01/09/2569":"e.g. 01/09/2569","เช่น 081-234-5678":"e.g. 081-234-5678","เช่น 12345678":"e.g. 12345678","เช่น 38.6":"e.g. 38.6","เช่น 38.8":"e.g. 38.8","เช่น 45000":"e.g. 45000","เช่น APAP 6-12 cmH₂O":"e.g. APAP 6-12 cmH₂O","เช่น APAP 6-12 cmH₂O, ปรับ Auto, ใช้ได้ดี...":"e.g. APAP 6-12 cmH₂O, Auto adjust, doing well...","เช่น CPAP 9 cmH₂O, แนะนำลดน้ำหนัก...":"e.g. CPAP 9 cmH₂O, advised to lose weight...","เช่น น.ส.ดวงดี ดวงใจ":"e.g. Ms. Duangdee Duangjai","เช่น ผู้ป่วยติดธุระ / รพ.ขอเลื่อน...":"e.g. patient has other commitments / hospital requested reschedule...","เช่น ผู้ป่วยติดธุระ, รพ.ขอเลื่อน, ห้องเต็ม...":"e.g. patient has other commitments, hospital requested reschedule, room full...","เช่น ผู้ป่วยไม่สะดวก, อาการดีขึ้น, เปลี่ยนแผนการรักษา...":"e.g. patient unavailable, symptoms improved, treatment plan changed...","เช่น ส่งเครื่องแล้ว ผู้ป่วยใช้ได้ดี นัดเก็บเครื่อง...":"e.g. device delivered, patient doing well, schedule device pickup...","เช่น อายุรแพทย์โรคระบบการหายใจ":"e.g. Respiratory medicine internist","เดือน":"Month","เตรียมส่งมอบเครื่องทดลอง":"Prepare trial device for handover","เต็ม":"Full","เท่านั้น":"only","เบราว์เซอร์บล็อกหน้าต่างใหม่ — ระบบดาวน์โหลดไฟล์ให้แทน (ดูในโฟลเดอร์ดาวน์โหลด)":"The browser blocked the new window — the file was downloaded instead (check your Downloads folder)","เบอร์โทร":"Phone","เบอร์โทร (10 หลัก)":"Phone (10 digits)","เบอร์ไม่ครบ 10 หลัก":"Phone number is not 10 digits","เบอร์ไม่ครบ 10 หลัก ({n} หลัก)":"Phone number is not 10 digits ({n} digits)","เบิกตรง":"Direct billing","เปลี่ยน PIN":"Change PIN","เปลี่ยนรูป":"Change photo","เปลี่ยนเป็น Sleep Test":"Change to Sleep Test","เปลี่ยนเป็น Sleep Test + CPAP":"Change to Sleep Test + CPAP","เปิดดู":"Open","เปิดใช้งาน":"Active","เปิดได้ใน Excel / Google Sheets ทันที":"Opens right away in Excel / Google Sheets","เปิดไฟล์ไม่ได้ — ลองกด 'บันทึกไฟล์' แล้วเปิดจากเครื่องแทน":"Cannot open the file — try 'Save file' and open it from your device","เพิ่ม":"Add","เพิ่ม Sleep Technician":"Add Sleep Technician","เพิ่ม Tech":"Add Tech","เพิ่ม รพ.":"Add hospital","เพิ่มนัดหมาย —":"Add appointment —","เพิ่มผู้ป่วย":"Add patient","เพิ่มรายชื่อผู้ป่วย CPAP":"Add CPAP patient list","เพิ่มแพทย์":"Add doctor","เพิ่มโรงพยาบาลใหม่":"Add new hospital","เพื่อตั้งใหม่ (6 หลัก)":"to set a new one (6 digits)","เม.ย.":"Apr","เมนู":"Menu","เมษายน":"April","เมื่อแจ้งแล้วถือว่าผู้ประกันตนได้รับทราบและยอมรับเงื่อนไขแล้ว":"Once informed, the insured is deemed to have acknowledged and accepted the conditions","เริ่ม":"Start","เริ่มต้นใหม่ (ไม่นำเข้าข้อมูลเดิม)":"Start fresh (do not import old data)","เริ่มทดลอง":"Start trial","เลขที่ใบรับรอง / ประกาศนียบัตร":"Certificate / diploma number","เลขใบอนุญาตประกอบวิชาชีพ":"Professional license number","เลือก รพ. ที่เห็นรายงานนี้ได้":"Select hospitals that can see this report","เลือกบทบาทเพื่อเข้าใช้งานระบบ":"Select a role to access the system","เลือกวันใหม่พร้อมระบุเหตุผล":"Choose a new date and give a reason","เลือกสถานะ → กรอกข้อมูล → กดบันทึก จึงจะย้ายผู้ป่วยไปขั้นถัดไป":"Choose status → fill in data → press Save to move the patient to the next stage","เลือกแล้ว:":"Selected:","เลือกไฟล์ .json":"Choose .json file","เลือกไฟล์ Excel / CSV":"Choose Excel / CSV file","เลื่อน/ยกเลิก":"Reschedule/Cancel","เลื่อนนัด":"Reschedule","เลื่อนนัดหมาย":"Reschedule appointment","เลื่อนนัดหมายไปวันที่":"Reschedule appointment to","เลื่อนนัดโดย รพ.":"Rescheduled by hospital","เวร":"Shift","เวร ยืนยันแล้ว":"Shift confirmed","เวรรวม":"Total shifts","เว้นว่าง = ใช้ค่ามาตรฐาน (ประกันสังคม/เบิกกรมบัญชีกลาง 1,500 · อื่นๆ 2,000)":"Leave blank = use the standard rate (Social Security / Comptroller General 1,500 · others 2,000)","เสร็จ":"Done","เสาร์":"Saturday","เสี่ยงต่ำ":"Low risk","เสี่ยงปานกลาง":"Moderate risk","เสี่ยงสูง":"High risk","เหตุผล (ไม่บังคับ) เช่น ผู้ป่วยขอทดลองเพิ่ม":"Reason (optional), e.g. patient asked for a longer trial","เหตุผลการยกเลิก":"Cancellation reason","เหตุผลการเลื่อน (ไม่บังคับ)":"Reschedule reason (optional)","เหตุผลการเลื่อนนัด":"Reschedule reason","เหตุผลที่ยกเลิก เช่น ผู้ป่วยไม่สะดวก / ซื้อกับบริษัทอื่น":"Reason for cancelling, e.g. patient unavailable / bought from another company","เหตุผลยกเลิก":"Cancellation reason","เหตุผลยกเลิก:":"Cancellation reason:","เหตุสุดวิสัย: ไฟฟ้ากระชาก น้ำท่วม ฟ้าผ่า อัคคีภัย":"Force majeure: power surge, flood, lightning, fire","เหลือ {n} วัน":"{n} days left","เหลือ {n} วัน ({n} วัน)":"{n} days left ({n} days)","แกะ ดัดแปลง หรือซ่อมโดยผู้ไม่ได้รับอนุญาต":"Tampering, modification or repair by unauthorized persons","แก้ค่าตรวจ":"Edit rates","แก้ชื่อ":"Edit name","แก้ราคา PSG":"Edit PSG price","แก้ไข":"Edit","แก้ไข Sleep Report":"Edit Sleep Report","แก้ไขข้อมูล Sleep Technician":"Edit Sleep Technician information","แก้ไขข้อมูลนัดหมาย":"Edit appointment information","แก้ไขข้อมูลแพทย์":"Edit doctor information","แจ้งเตือน":"Notifications","แทนที่ทั้งหมด":"Replace all","แนบผลการทดลองรุ่นที่":"Attach trial result for model no.","แนบแล้ว ✓ — พยาบาลสามารถ Print ได้":"Attached ✓ — nurses can print it","แนบแล้ว ✓ — รพ. สามารถ Print ได้":"Attached ✓ — the hospital can print it","แนบไฟล์ PDF รายงาน":"Attach report PDF","แนบไฟล์แล้ว ✓ รพ. สามารถเปิดและปริ้นท์ได้":"File attached ✓ the hospital can open and print it","แนวโน้มรายเดือน ปี":"Monthly trend, year","แนะนำ BiPAP Therapy":"Recommend BiPAP therapy","แนะนำ CPAP Therapy":"Recommend CPAP therapy","แนะนำปรับพฤติกรรม":"Recommend behavioral changes","แนะนำผ่าตัด":"Recommend surgery","แนะนำลดน้ำหนัก":"Recommend weight loss","แบ่งเป็น Sleep Test และ CPAP-only":"Split into Sleep Test and CPAP-only","แปลงข้อความ":"Convert text","แพทย์":"Doctor","แพทย์ผู้อ่านผล":"Reading doctor","แพทย์ผู้เชี่ยวชาญโสต ศอ นาสิก อายุรแพทย์สาขาประสาทวิทยา":"ENT specialist, internist in neurology","แพทย์มีคำสั่งให้ตรวจการนอนหลับ (PSG)":"Doctor ordered a sleep test (PSG)","แพทย์อ่านผล (รอบ 26-25)":"Doctors' readings (cycle 26-25)","แมลง ฝุ่น หรือสิ่งแปลกปลอมเข้าเครื่อง":"Insects, dust or foreign objects entering the device","แยกตาม รพ.":"By hospital","แรงดัน / Pressure / หมายเหตุ":"Pressure / Remarks","แรงดัน/หมายเหตุ":"Pressure/Remarks","และผ่านการทดลองใช้เครื่อง PAP เฉลี่ยอย่างน้อย":"and has completed a PAP trial averaging at least","และอีก":"and","แสดงการ assign tech ต่อ รพ. รายวัน":"Shows daily tech assignment per hospital","แสดงหลักฐานยืนยันตัวตนทุกครั้งที่นำเครื่องเข้ารับบริการ":"Show proof of identity every time the device is brought in for service","โทร":"Call","โทร {n}":"Call {n}","โทร ★":"Call ★","โรค":"Disease","โรค DM":"DM","โรค DM, HT":"DM, HT","โรค DM, HT (ไม่บังคับ)":"DM, HT (optional)","โรค:":"Disease:","โรคประจำตัว":"Underlying disease","โรคประจำตัว:":"Underlying disease:","โรคประจำตัว: {n}":"Underlying disease: {n}","โรงพยาบาล":"Hospital","โรงพยาบาล *":"Hospital *","โรงพยาบาลในระบบ (":"Hospitals in the system (","โหลดไฟล์ .json ที่ export ไว้":"Load the exported .json file","โอนสิทธิ์ให้บุคคลอื่น (การรับประกันเป็นสิทธิ์เฉพาะตัวผู้ป่วย)":"Transfer of rights to others (warranty is personal to the patient)","โอนสิทธิ์ให้บุคคลอื่น (สิทธิ์เฉพาะตัวผู้ป่วย)":"Transfer of rights to others (rights are personal to the patient)","โอเวอร์บรุ๊ค":"Overbrook","ใช่":"Yes","ใช่ หรือ ไม่ใช่":"Yes or No","ใช้งาน":"Active","ใช้งานอุปกรณ์ตามมาตรฐานผู้ผลิตเท่านั้น":"Use only manufacturer-standard accessories","ใช้อุปกรณ์ไม่ได้มาตรฐานผู้ผลิต หรือผิดวัตถุประสงค์":"Using non-standard accessories or misuse","ใช้อุปกรณ์ไม่ได้มาตรฐานผู้ผลิต หรือใช้งานผิดวัตถุประสงค์":"Using non-standard accessories or using for the wrong purpose","ใช้เครื่องเฉลี่ย":"Average device use","ใน {n} รพ.":"in {n} hospitals","ในเครื่องแรก":"On the first device","ใบอนุญาต":"License","ใบเสนอราคา":"Quotation","ไฟล์ PDF ใหญ่เกิน 3 MB":"PDF file is larger than 3 MB","ไฟล์ผลทดลองที่แนบ":"Attached trial result files","ไฟล์สัญญา":"Contract file","ไฟล์ใหญ่เกินไป":"File too large","ไฟล์ไม่ถูกต้อง":"Invalid file","ไฟล์ไม่ถูกต้อง กรุณาใช้ไฟล์ที่ export จากระบบนี้เท่านั้น":"Invalid file — please use a file exported from this system only","ไม่ครอบคลุม":"Not covered","ไม่จำเป็นต้องรักษา":"Treatment not necessary","ไม่พบ \"":"Not found \"","ไม่พบข้อมูล — ตรวจสอบว่าข้อความมีรหัส HN (เลข) ชื่อ และโทรศัพท์":"Nothing found — check that the text contains the HN (number), name and phone","ไม่พบผู้ป่วย":"Patient not found","ไม่พบผู้ป่วยที่ค้นหา \"":"No patient found for \"","ไม่พบแพทย์":"No doctor found","ไม่พบโรงพยาบาล":"No hospital found","ไม่มี PIN":"No PIN","ไม่มี Sleep Tech ปฏิบัติงาน":"No Sleep Tech on duty","ไม่มี Tech":"No Tech","ไม่มีการแจ้งเตือน":"No notifications","ไม่มีนัดวันนี้":"No appointments today","ไม่มีผู้ป่วยกำลังทดลอง":"No patients currently on trial","ไม่มีผู้ป่วยที่ซื้อกับบริษัทอื่น":"No patients bought from other companies","ไม่มีผู้ป่วยรอซื้อเครื่อง":"No patients awaiting device purchase","ไม่มีผู้ป่วยรอทดลอง":"No patients awaiting trial","ไม่มีรายการขายในช่วงเวลานี้":"No sales in this period","ไม่มีเจ้าหน้าที่เฝ้าติดตาม":"No staff monitoring","ไม่ยกเลิก":"Do not cancel","ไม่รวม":"Excluded","ไม่ระบุ":"Not specified","ไม่ระบุชื่อ":"Unnamed","ไม่เกิน":"Not more than","ไม่ใช่":"No","ไม่ใช้ยา":"No medication","— กดวันที่ต้องการด้านล่าง":"— tap the desired date below","— ปิดรับนัดแล้ว":"— booking closed","— รับเครื่องแล้วกด \"เริ่มทดลอง\"":"— after receiving the device, press \"Start trial\"","— เลือก Mask —":"— Select mask —","— เลือก รพ. —":"— Select hospital —","— เลือกชื่อ Sales —":"— Select Sales person —","— เลือกรุ่น CPAP/BiPAP —":"— Select CPAP/BiPAP model —","— เลือกรุ่น Mask —":"— Select mask model —","— เลือกรุ่น —":"— Select model —","— เลือกรุ่นที่ซื้อ —":"— Select model purchased —","— เลือกสิทธิ์ —":"— Select coverage —","• {n}/{n}/{n}: มีแล้ว {n} ราย + นำเข้า {n} ราย = {n} ราย (cap {n})":"• {n}/{n}/{n}: {n} existing + {n} imported = {n} (cap {n})","≥ 4 ชม./วัน ≥ 70% ของระยะเวลา":"≥ 4 hrs/day on ≥ 70% of the period","▲ ปิด":"▲ Close","▼ กรอกข้อมูลการซื้อ":"▼ Enter purchase information","◀ ย้อนกลับไป \"กำลังทดลอง\"":"◀ Back to \"On trial\"","◀ ย้อนกลับไป \"รอซื้อเครื่อง\"":"◀ Back to \"Awaiting device purchase\"","◀ ย้อนกลับไป กำลังทดลอง":"◀ Back to On trial","◀ ย้อนกลับไป รอซื้อเครื่อง":"◀ Back to Awaiting device purchase","◀ ย้อนกลับไป รอทดลอง":"◀ Back to Awaiting trial","⚠ Admin เท่านั้น: เพิ่มนัดเกิน capacity":"⚠ Admin only: add appointment over capacity","⚠ บางรายการไม่สมบูรณ์":"⚠ Some entries are incomplete","✓ ซื้อแล้ว:":"✓ Purchased:","✓ นัดแล้ว":"✓ Booked","✓ บันทึกแล้ว":"✓ Saved","❌ เกิดข้อผิดพลาด:":"❌ An error occurred:","❌ ไม่พบข้อมูลในไฟล์ กรุณาตรวจสอบ format":"❌ No data found in the file, please check the format","🏥 CPAP-only — ไม่ทำ Sleep Test":"🏥 CPAP-only — no Sleep Test","🏥 โรงพยาบาล ({n})":"🏥 Hospitals ({n})","👤 เจ้าหน้าที่ 3N":"👤 3N Staff","💬 ข้อความถึง รพ. (แสดงในหน้าสถานะของ รพ.)":"💬 Message to hospital (shown on the hospital's status page)","💰 ค่าอ่านผล (สิทธิ์:":"💰 Reading fee (coverage:","📅 วันกำหนดคืนเครื่อง":"📅 Device return due date","📅 วันคืนเครื่อง":"📅 Device return date","📅 วันที่อ่านผล":"📅 Reading date","📅 วันที่เริ่มทดลอง":"📅 Trial start date","📅 วันนัดรับเครื่อง (หลังติดต่อผู้ป่วยแล้ว)":"📅 Device pickup date (after contacting the patient)","📅 วันหมดสัญญา":"📅 Contract end date","📅 วันเริ่มทดลอง":"📅 Trial start date","📅 วันเริ่มสัญญา":"📅 Contract start date","📊 รายงานเครื่องทดลอง (Trial Report)":"📊 Trial device report (Trial Report)","📋 เงื่อนไขการต่ออายุ (ข้อ ๒ ในตาราง)":"📋 Renewal conditions (item 2 in the table)","📎 แนบผลการทดลองให้ รพ. (PDF / JPG / PNG)":"📎 Attach trial results for the hospital (PDF / JPG / PNG)","🛌 Sleep Test + CPAP (ปกติ)":"🛌 Sleep Test + CPAP (regular)","🩺 ผล Sleep Report (แนบเพื่อให้พยาบาล Print)":"🩺 Sleep Report result (attach so nurses can print)","บันทึกบน Cloud แล้ว {n}":"Saved to Cloud {n}","เริ่มต้นใหม่จะสร้างรายชื่อ รพ. และค่าเริ่มต้น โดยไม่มีนัดหมายเดิม · ข้อมูลเก่าในเบราว์เซอร์และไฟล์ Backup ยังอยู่ ไม่ถูกลบ":"Starting fresh creates the hospital list and default settings with no previous appointments · Old data in the browser and your Backup file are kept and not deleted","ราย ยังไม่ซื้อเครื่อง":"cases have not bought a device yet","ค่าอ่านผลรอบตัดบัญชี 26-25":"Reading fees, billing cycle 26–25","รอบ:":"Cycle:","สถิติแพทย์อ่านผล (ช่วง":"Doctor reading statistics (period","แห่ง)":"hospitals)","ℹ️ ค่าอ่านผลที่บันทึกใน Sleep Report แล้วจะไม่เปลี่ยนย้อนหลัง · ถ้าแก้ชื่อแพทย์ รายงานเก่าจะยังแสดงชื่อเดิม แนะนำให้ \"ปิดใช้งาน\" แทนการลบ":"ℹ️ Reading fees already saved in a Sleep Report will not change retroactively · If you rename a doctor, old reports keep the old name — deactivate instead of deleting","เก็บอย่างปลอดภัยบน Cloud — กด \"เปลี่ยน PIN\" เพื่อตั้งใหม่ (6 หลัก)":"Stored securely on Cloud — press \"Change PIN\" to set a new one (6 digits)","ต้องการดำเนินการอะไร?":"What would you like to do?","ฟังผลแล้ว — นัดทดลอง CPAP?":"Results received — schedule a CPAP trial?","ลบ \"{n}\" ออกจากระบบ?":"Delete \"{n}\" from the system?","ลบ \"{n}\" ออกจากรายชื่อ Sales?":"Remove \"{n}\" from the Sales list?","ลบ \"{n}\" ออกจากรายชื่อ?":"Remove \"{n}\" from the list?","ลบรายการที่นำเข้าล่าสุด {n} รายการ?":"Delete the {n} most recently imported entries?","ดาวน์โหลด Template.csv":"Download Template.csv",".xlsx, .xls (Excel) และ .csv":".xlsx, .xls (Excel) and .csv","ค่ากรองอากาศ (Filter), กระดาษกรอง และแผ่นกรองฟองน้ำ รวมอยู่ในค่าบริการของสถานพยาบาลแล้ว ไม่เบิกแยก":"The cost of air filters, filter paper and foam filters is already included in the hospital's service fee and is not claimed separately","เป็นเครื่องอัดอากาศแรงดันบวก ระดับแรงดัน 1 ระดับ (CPAP) หรือ 2 ระดับ (BiPAP) หรือแบบอัตโนมัติ (Auto)":"A positive airway pressure device with 1 pressure level (CPAP), 2 levels (BiPAP) or automatic (Auto)","เป็นเครื่องอัดอากาศแรงดันบวก ระดับแรงดัน 1 ระดับ (CPAP) หรือ 2 ระดับ (BiPAP) หรือแบบอัตโนมัติ (Auto CPAP/APAP)":"A positive airway pressure device with 1 pressure level (CPAP), 2 levels (BiPAP) or automatic (Auto CPAP/APAP)","ใช้เครื่องเฉลี่ย ≥ 4 ชม./วัน ≥ 70% ของระยะเวลา อย่างน้อย 3 เดือน พร้อมเอกสารยืนยัน (ข้อ ๒ ในตาราง)":"Average use ≥ 4 hrs/day on ≥ 70% of the period for at least 3 months, with confirming documents (item 2 in the table)","ฐานข้อมูลราคา":"Price Database","ฐานข้อมูลราคา — ราคาที่เสนอและช่วงเวลามีผล":"Price Database — Quoted Prices & Validity","เพิ่มราคา":"Add price","แก้ไขราคาที่เสนอ":"Edit quoted price","เพิ่มราคาที่เสนอ":"Add quoted price","ราคาที่เสนอลูกค้า พร้อมช่วงเวลาที่มีผล":"Price quoted to the customer, with validity period","โรงพยาบาล / ลูกค้า":"Hospital / Customer","— ลูกค้าอื่น (พิมพ์ชื่อด้านล่าง) —":"— Other customer (type name below) —","ชื่อลูกค้า":"Customer name","หมวดสินค้า":"Category","รายการสินค้า / บริการ":"Product / Service","ยี่ห้อ / รุ่น":"Brand / Model","เลขที่ใบเสนอราคา":"Quotation no.","ราคาที่เสนอ (บาท)":"Quoted price (THB)","ราคาที่เสนอ":"Quoted price","หน่วย":"Unit","วันที่เริ่มมีผล (Effective)":"Effective date","วันที่สิ้นสุด (End) — เว้นว่าง = ไม่มีกำหนด":"End date — blank = no end","เริ่มมีผล":"Effective","สิ้นสุด":"End","ไม่มีกำหนด":"No end date","ใช้งานอยู่":"Active","ยังไม่เริ่มมีผล":"Not yet effective","สิ้นสุดแล้ว":"Expired","ทุกโรงพยาบาล":"All hospitals","ทุกสถานะ":"All statuses","ลูกค้าอื่น":"Other customers","ส่งออก CSV":"Export CSV","ลบรายการราคา?":"Delete price entry?","ยังไม่มีข้อมูลราคา — กด \"เพิ่มราคา\" เพื่อเริ่มบันทึก":"No price data yet — press \"Add price\" to start","ค้นหา รพ. / สินค้า / เลขที่ใบเสนอราคา":"Search hospital / product / quotation no.","ต่อ case":"per case","ต่อชิ้น":"per piece","ต่อชุด":"per set","ต่อเดือน":"per month","ต่อปี":"per year","หน้ากาก (Mask)":"Mask","อุปกรณ์เสริม / อะไหล่":"Accessories / Spare parts","ค่าบริการ / Service":"Service fee","เมื่อเพิ่มราคาใหม่ของรายการเดิม ระบบจะตั้งวันสิ้นสุดให้ราคาเก่าอัตโนมัติ (วันก่อนวันเริ่มมีผลของราคาใหม่) · ข้อมูลนี้เห็นเฉพาะเจ้าหน้าที่ 3N ไม่แสดงให้ รพ.":"When you add a new price for an existing item, the old price is automatically ended the day before the new effective date · Visible to 3N staff only, not shown to hospitals","ถ้าราคานี้หมดอายุแล้ว แนะนำให้เก็บไว้เป็นประวัติ — ตั้งวันสิ้นสุดแทนการลบ":"If this price has expired, keep it as history — set an end date instead of deleting","กรุณาเลือกวันที่เริ่มมีผล (Effective date)":"Please select the effective date","กรุณากรอกราคาเป็นตัวเลข":"Please enter the price as a number","กรุณากรอกชื่อรายการสินค้า/บริการ":"Please enter the product/service name","กรุณาเลือก รพ. หรือระบุชื่อลูกค้า":"Please select a hospital or enter a customer name","วันสิ้นสุดต้องไม่ก่อนวันเริ่มมีผล":"End date cannot be before the effective date","ใกล้หมด ({n} วัน)":"Expiring soon ({n} days)"};
+const EN_PATTERNS = Object.keys(EN_DICT).filter(k=>k.includes("{n}")).map(k=>{
+  const parts = k.split("{n}").map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  return { re:new RegExp("^"+parts.join("(.+?)")+"$"), en:EN_DICT[k] };
+});
+const TH_MONTHS = [["กุมภาพันธ์","February"],["พฤศจิกายน","November"],["กรกฎาคม","July"],["กันยายน","September"],["พฤษภาคม","May"],["มิถุนายน","June"],["มกราคม","January"],["มีนาคม","March"],["เมษายน","April"],["สิงหาคม","August"],["ตุลาคม","October"],["ธันวาคม","December"],["ม.ค.","Jan"],["ก.พ.","Feb"],["มี.ค.","Mar"],["เม.ย.","Apr"],["พ.ค.","May"],["มิ.ย.","Jun"],["ก.ค.","Jul"],["ส.ค.","Aug"],["ก.ย.","Sep"],["ต.ค.","Oct"],["พ.ย.","Nov"],["ธ.ค.","Dec"]];
+function lookupTH(core) {
+  let out = EN_DICT[core];
+  if(out!==undefined) return out;
+  for(const p of EN_PATTERNS) { const r = core.match(p.re); if(r){ let i=1; return p.en.replace(/\{n\}/g,()=>r[i++]); } }
+  return undefined;
+}
+function translateTH(str) {
+  if(!/[\u0e00-\u0e7f]/.test(str)) return str;
+  const m = str.match(/^(\s*)([\s\S]*?)(\s*)$/); const core = m[2].replace(/\s+/g," ");
+  let out = lookupTH(core);
+  if(out===undefined) {                       // ลองตัดเครื่องหมายหน้า/หลังข้อความ เช่น "กรุงเทพฯ ·" "ชื่อเล่น:"
+    const q = core.match(/^([·•\s]*)(.*?)([\s·:)(\-–]*)$/);
+    if(q && q[2]) { const t = lookupTH(q[2]); if(t!==undefined) out = q[1]+t+q[3]; }
+  }
+  if(out===undefined) {                       // เดือน/ปี พ.ศ. → เดือนอังกฤษ/ค.ศ.
+    let t = core; TH_MONTHS.forEach(([a,b])=>{ t = t.split(a).join(b); });
+    t = t.replace(/\b(25\d\d)\b/g,(x,y)=>String(Number(y)-543));
+    if(!/[\u0e00-\u0e7f]/.test(t) && t!==core) out = t;
+  }
+  return out===undefined ? str : m[1]+out+m[3];
+}
+function installTranslator() {
+  const tNodes = new Map();   // textNode -> {orig, tr}
+  const aNodes = new Map();   // element -> {attr: {orig, tr}}
+  const ATTRS = ["placeholder","title","aria-label"];
+  const doText = (n) => {
+    const rec = tNodes.get(n);
+    if(rec && n.nodeValue===rec.tr) return;
+    const tr = translateTH(n.nodeValue);
+    if(tr!==n.nodeValue) { tNodes.set(n,{ orig:n.nodeValue, tr }); n.nodeValue = tr; } else if(rec) tNodes.delete(n);
+  };
+  const doEl = (el) => {
+    for(const a of ATTRS) {
+      const v = el.getAttribute?.(a); if(!v) continue;
+      const rec = aNodes.get(el)?.[a]; if(rec && v===rec.tr) continue;
+      const tr = translateTH(v);
+      if(tr!==v) { const o = aNodes.get(el) || {}; o[a] = { orig:v, tr }; aNodes.set(el,o); el.setAttribute(a,tr); }
+    }
+  };
+  const walk = (root) => {
+    if(root.nodeType===3) { doText(root); return; }
+    if(root.nodeType!==1) return;
+    if(root.tagName==="SCRIPT"||root.tagName==="STYLE") return;
+    doEl(root);
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+    let n; while((n = tw.nextNode())) { if(n.nodeType===3) { if(n.parentNode && !["SCRIPT","STYLE"].includes(n.parentNode.tagName)) doText(n); } else doEl(n); }
+  };
+  const obs = new MutationObserver(recs => {
+    obs.disconnect();
+    try { for(const r of recs) {
+      if(r.type==="characterData") doText(r.target);
+      else if(r.type==="attributes") doEl(r.target);
+      else r.addedNodes.forEach(walk);
+    } } finally { obs.observe(document.body,{ childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:ATTRS }); }
+  });
+  walk(document.body);
+  obs.observe(document.body,{ childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:ATTRS });
+  return () => {
+    obs.disconnect();
+    tNodes.forEach((rec,n)=>{ if(n.isConnected && n.nodeValue===rec.tr) n.nodeValue = rec.orig; });
+    aNodes.forEach((o,el)=>{ if(el.isConnected) for(const a in o) if(el.getAttribute(a)===o[a].tr) el.setAttribute(a,o[a].orig); });
+  };
+}
+
 export default function App() {
   // ── Load Google Fonts safely after mount ──
   useEffect(() => {
@@ -8484,8 +8814,9 @@ export default function App() {
   const [tab,setTab]             = useState("summary");
   const [lang,setLang]           = useState(()=>{ try{ return localStorage.getItem("3n_lang")||"th"; }catch(e){ return "th"; } });
   const changeLang = l => { setLang(l); try{ localStorage.setItem("3n_lang",l); }catch(e){} };
-  const EN_TAB = { dashboard:"Dashboard", summary:"Monthly Calendar", search:"Patient Search", cpapinfo:"CPAP Criteria", cpapsales:"CPAP Sales", report:"Reports", sales:"Sales Report 3N", schedule:"Tech Schedule", techcal:"Tech Calendar", hospitals:"Hospitals", techs:"Sleep Technicians", doctors:"Doctor Management", staffpins:"PIN Settings" };
-  const EN_TITLE = { dashboard:"Dashboard — 3N Sleep Care Overview", summary:"Monthly Appointment Calendar", search:"Patient Search", cpapinfo:"CPAP Reimbursement Criteria — Social Security", cpapsales:"CPAP Sales — Patient List", report:"Summary Reports", sales:"Sales Report 3N", schedule:"Sleep Tech Schedule", techcal:"Sleep Technician Calendar", hospitals:"Hospital Management", techs:"Sleep Technician Management", doctors:"Doctor Profiles & Reading Fees", staffpins:"Staff PIN Settings" };
+  useEffect(()=>{ if(lang!=="en") return; return installTranslator(); }, [lang]);
+  const EN_TAB = { dashboard:"Dashboard", summary:"Monthly Calendar", search:"Patient Search", cpapinfo:"CPAP Criteria", cpapsales:"CPAP Sales", report:"Reports", sales:"Sales Report 3N", schedule:"Tech Schedule", techcal:"Tech Calendar", hospitals:"Hospitals", techs:"Sleep Technicians", doctors:"Doctor Management", prices:"Price Database", staffpins:"PIN Settings" };
+  const EN_TITLE = { dashboard:"Dashboard — 3N Sleep Care Overview", summary:"Monthly Appointment Calendar", search:"Patient Search", cpapinfo:"CPAP Reimbursement Criteria — Social Security", cpapsales:"CPAP Sales — Patient List", report:"Summary Reports", sales:"Sales Report 3N", schedule:"Sleep Tech Schedule", techcal:"Sleep Technician Calendar", hospitals:"Hospital Management", techs:"Sleep Technician Management", doctors:"Doctor Profiles & Reading Fees", prices:"Price Database — Quoted Prices & Validity", staffpins:"Staff PIN Settings" };
   const [appts,setAppts]         = useState(saved?.appts      || []);
   const [hospitals,setHospitals] = useState((saved?.hospitals || INIT_HOSPITALS).map(h=>({pin:"",...h})));
   const [techs,setTechs]         = useState(saved?.techs      || INIT_TECHS);
@@ -8493,6 +8824,7 @@ export default function App() {
   const [checkins,setCheckins]   = useState(saved?.checkins   || SAMPLE_CHECKINS);
   const [dayBlocks,setDayBlocks]           = useState(saved?.dayBlocks        || {});
   const [doctors,setDoctors]             = useState(saved?.doctors          || INIT_DOCTORS);
+  const [priceList,setPriceList]         = useState(saved?.priceList        || []);
   const [companyHolidays,setCompanyHolidays] = useState(saved?.companyHolidays || []);
   const [techRates,setTechRates] = useState(saved?.techRates  || {});
   const [salesList,setSalesList] = useState(saved?.salesList  || INIT_SALES);
@@ -8511,7 +8843,7 @@ export default function App() {
 
   // ── useRef เก็บค่าล่าสุดทุก state เพื่อแก้ stale closure ใน saveToLocal ──
   const stateRef = useRef({});
-  stateRef.current = { appts, hospitals, techs, assignments, checkins, dayBlocks, companyHolidays, techRates, salesList, staffPins, doctors };
+  stateRef.current = { appts, hospitals, techs, assignments, checkins, dayBlocks, companyHolidays, techRates, salesList, staffPins, doctors, priceList };
   DOCTORS_ALL = doctors; DOCTORS.length = 0; doctors.filter(d=>d.active!==false).forEach(d=>DOCTORS.push(d));
 
   // ── Auto-save to localStorage on every state change ──
@@ -8548,6 +8880,7 @@ export default function App() {
   const setTechsSave   = (fn) => { setTechs(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ techs:next }); return next; }); };
   const setAssignSave  = (fn) => { setAssign(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ assignments:next }); return next; }); };
   const setCheckinSave = (fn) => { setCheckins(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ checkins:next }); return next; }); };
+  const setPricesSave = (fn) => { setPriceList(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ priceList:next }); return next; }); };
   const setDoctorsSave = (fn) => { setDoctors(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ doctors:next }); return next; }); };
   const setBlocksSave  = (fn) => { setDayBlocks(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ dayBlocks:next }); return next; }); };
   const setRatesSave   = (fn) => { setTechRates(prev => { const next = typeof fn==="function"?fn(prev):fn; saveToLocal({ techRates:next }); return next; }); };
@@ -8566,10 +8899,11 @@ export default function App() {
       techRates: data.techRates || {},
       salesList: data.salesList || INIT_SALES,
       doctors: data.doctors || INIT_DOCTORS,
+      priceList: data.priceList || [],
     };
     setAppts(norm.appts); setHospitals(norm.hospitals); setTechs(norm.techs); setAssign(norm.assignments);
     setCheckins(norm.checkins); setDayBlocks(norm.dayBlocks); setCompanyHolidays(norm.companyHolidays);
-    setTechRates(norm.techRates); setSalesList(norm.salesList); setDoctors(norm.doctors);
+    setTechRates(norm.techRates); setSalesList(norm.salesList); setDoctors(norm.doctors); setPriceList(norm.priceList);
     saveToLocal(norm);
     setCloudEmpty(false);
   };
@@ -8581,7 +8915,7 @@ export default function App() {
     if(d.hospitals.length) setHospitals(d.hospitals); else if(role!=="admin") setHospitals([]);
     setTechs(st.techs || INIT_TECHS); setAssign(st.assignments || {}); setCheckins(st.checkins || {});
     setDayBlocks(st.dayBlocks || {}); setCompanyHolidays(st.companyHolidays || []); setTechRates(st.techRates || {});
-    setSalesList(st.salesList || INIT_SALES); setDoctors(st.doctors || INIT_DOCTORS);
+    setSalesList(st.salesList || INIT_SALES); setDoctors(st.doctors || INIT_DOCTORS); setPriceList(st.priceList || []);
   };
   const cloudLogin = async (u, pin) => {
     try {
@@ -8627,7 +8961,7 @@ export default function App() {
         const S = d.settings||{};
         if(S.techs) setTechs(S.techs); if(S.assignments) setAssign(S.assignments); if(S.checkins) setCheckins(S.checkins);
         if(S.dayBlocks) setDayBlocks(S.dayBlocks); if(S.companyHolidays) setCompanyHolidays(S.companyHolidays);
-        if(S.techRates) setTechRates(S.techRates); if(S.salesList) setSalesList(S.salesList); if(S.doctors) setDoctors(S.doctors);
+        if(S.techRates) setTechRates(S.techRates); if(S.salesList) setSalesList(S.salesList); if(S.doctors) setDoctors(S.doctors); if(S.priceList) setPriceList(S.priceList);
       } catch(e) { /* รอบหน้าลองใหม่ */ }
     };
     const id = setInterval(tick, 15000);
@@ -8664,6 +8998,7 @@ export default function App() {
       { id:"hospitals", label:"โรงพยาบาล",    icon:"ti-building-hospital" },
       { id:"techs",     label:"Sleep Tech",    icon:"ti-stethoscope"       },
       { id:"doctors",   label:"จัดการข้อมูลแพทย์", icon:"ti-user-heart"     },
+      { id:"prices",    label:"ฐานข้อมูลราคา", icon:"ti-receipt-2"          },
       { id:"staffpins",  label:"ตั้งค่า PIN",    icon:"ti-lock-cog"          },
     ] : []),
   ];
@@ -8777,7 +9112,7 @@ export default function App() {
         <div style={{ padding:"16px 28px", background:"rgba(255,255,255,.88)", backdropFilter:"saturate(1.4) blur(12px)", borderBottom:`1px solid ${T.line}`, boxShadow:"0 1px 0 rgba(255,255,255,.8), 0 8px 24px -16px rgba(15,23,42,.18)", display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0 }}>
           <div>
             <div style={{ fontSize:21, fontWeight:700, color:T.navy, letterSpacing:"-0.015em" }}>
-              {lang==="en"?((tab==="cpapsales"&&isCpapOnly)?"CPAP Trial Tracking & Requests":EN_TITLE[tab]):tab==="dashboard"?"Dashboard — ภาพรวม 3N Sleep Care":tab==="summary"?"ตารางนัดหมายรายเดือน":tab==="search"?"ค้นหาผู้ป่วย":tab==="cpapinfo"?"เงื่อนไขการเบิกจ่าย CPAP — ประกันสังคม":tab==="cpapsales"?(isCpapOnly?"ติดตามการทดลอง CPAP และ request การทดลอง CPAP":"CPAP Sales — รายชื่อผู้ป่วย"):tab==="report"?"รายงานสรุป":tab==="sales"?"Sale Report 3N":tab==="schedule"?"ตารางเวร Sleep Tech":tab==="techcal"?"ปฏิทิน Sleep Technician":tab==="doctors"?"จัดการข้อมูลแพทย์ — ประวัติและค่าอ่านผล":tab==="hospitals"?"จัดการโรงพยาบาล":tab==="staffpins"?"ตั้งค่า PIN เจ้าหน้าที่":"จัดการ Sleep Technician"}
+              {lang==="en"?((tab==="cpapsales"&&isCpapOnly)?"CPAP Trial Tracking & Requests":EN_TITLE[tab]):tab==="dashboard"?"Dashboard — ภาพรวม 3N Sleep Care":tab==="summary"?"ตารางนัดหมายรายเดือน":tab==="search"?"ค้นหาผู้ป่วย":tab==="cpapinfo"?"เงื่อนไขการเบิกจ่าย CPAP — ประกันสังคม":tab==="cpapsales"?(isCpapOnly?"ติดตามการทดลอง CPAP และ request การทดลอง CPAP":"CPAP Sales — รายชื่อผู้ป่วย"):tab==="report"?"รายงานสรุป":tab==="sales"?"Sale Report 3N":tab==="schedule"?"ตารางเวร Sleep Tech":tab==="techcal"?"ปฏิทิน Sleep Technician":tab==="doctors"?"จัดการข้อมูลแพทย์ — ประวัติและค่าอ่านผล":tab==="prices"?"ฐานข้อมูลราคา — ราคาที่เสนอและช่วงเวลามีผล":tab==="hospitals"?"จัดการโรงพยาบาล":tab==="staffpins"?"ตั้งค่า PIN เจ้าหน้าที่":"จัดการ Sleep Technician"}
             </div>
             <div style={{ fontSize:14, color:T.muted, marginTop:2 }}>
               {user.role==="admin"?"3N Admin — เข้าถึงทุก รพ.":user.role==="tech"?"Sleep Tech — ดูตารางและยืนยันเวร":`${hospitals.find(h=>h.id===user.hospId)?.name||""}`}
@@ -8785,7 +9120,7 @@ export default function App() {
           </div>
           <div style={{ display:"flex", alignItems:"center", gap:10 }}>
             {isAdmin && (
-              <DataManager doctors={doctors} 
+              <DataManager doctors={doctors} priceList={priceList} 
                 appts={appts} hospitals={hospitals} techs={techs}
                 assignments={assignments} checkins={checkins} dayBlocks={dayBlocks}
                 techRates={techRates} salesList={salesList} companyHolidays={companyHolidays}
@@ -8824,6 +9159,7 @@ export default function App() {
           {tab==="schedule"  && <TechScheduleView  user={user} techs={techs} appointments={appts} hospitals={hospitals} assignments={assignments} checkins={checkins} setCheckins={setCheckinSave} />}
           {tab==="techcal"   && <TechCalendarView  user={user} techs={techs} appointments={appts} hospitals={hospitals} assignments={assignments} />}
           {tab==="hospitals" && <ManageHospitals   hospitals={hospitals} setHospitals={setHospsSave} />}
+          {tab==="prices"    && <ManagePrices prices={priceList} setPrices={setPricesSave} hospitals={hospitals} />}
           {tab==="doctors"   && <ManageDoctors doctors={doctors} setDoctors={setDoctorsSave} appts={appts} />}
           {tab==="techs"     && <ManageTechs       techs={techs} setTechs={setTechsSave} techRates={techRates} setTechRates={setRatesSave} salesList={salesList} setSalesList={setSalesSave} />}
           {tab==="staffpins" && <StaffPinSettings staffPins={staffPins} setStaffPins={(p)=>{ setStaffPins(p); saveToLocal({staffPins:p}); }} />}
